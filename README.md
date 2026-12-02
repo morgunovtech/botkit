@@ -1,6 +1,6 @@
 # botkit
 
-What my self-hosted Telegram bots share, written once — for [SocialTracker](https://github.com/morgunovtech/social-tracker-bot) and [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot), which had these parts twice and had started to drift, and for anyone building a bot the same way.
+The internal library of two bots — [SocialTracker](https://github.com/morgunovtech/social-tracker-bot) and [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot): the parts both had twice, written once. It is public only so that the bots can install it. No support and no promise of stability: it changes whenever the bots need it to, issues are closed, and nothing here is offered for use elsewhere.
 
 **License:** [MIT](LICENSE) · plain Python 3.12+, no dependencies, no Telegram library inside — each bot keeps its own
 
