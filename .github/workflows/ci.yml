@@ -24,8 +24,21 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # Add the project's own checks here. Ready-made layouts to copy from:
-  #   Python bot (ruff, pytest, pip-audit, docker build) — Tofs_DevOps_bot/.github/workflows/ci.yml
-  #   Static site / Pages Functions — about-me-page/.github/workflows/ci.yml
-  #   Vite + TS app with browser smoke — FoundYou/.github/workflows/ci.yml
-  #   Node + node:test + npm audit — good-pass/.github/workflows/ci.yml
+  test:
+    name: lint · test · build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.13", "3.14", "3.15"]   # every Python the bots run on
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          allow-prereleases: true
+      - run: 'pip install --only-binary :all: -r requirements-dev.txt'
+      - run: ruff check .
+      - run: python -m botkit.loc --check
+      - run: pytest -q
+      # The wheel the bots install: it must build, and import with nothing else installed.
+      - run: python -m build --wheel && pip install --no-deps dist/*.whl && python -c "import botkit.i18n, botkit.redact, botkit.loc"

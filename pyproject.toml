@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "botkit"
+dynamic = ["version"]
+description = "What morgunov.tech's self-hosted Telegram bots share: interface language, secret masking in logs, a ceiling on lines of code"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = []
+
+[tool.setuptools]
+packages = ["botkit"]
+
+[tool.setuptools.dynamic]
+version = { attr = "botkit.__version__" }
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+# The kit keeps to the ceiling it gives the bots (python -m botkit.loc --check).
+[tool.loc.paths]
+code = ["botkit"]
+tests = ["tests"]
+
+[tool.loc.budget]
+code = 122
+tests = 114
