@@ -1,12 +1,20 @@
 # botkit
 
-What my self-hosted Telegram bots share, written once: [SocialTracker](https://github.com/morgunovtech/social-tracker-bot) and [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot) had these parts twice, and the two copies had started to drift. Plain Python, no dependencies, no Telegram library inside — each bot keeps its own.
+What my self-hosted Telegram bots share, written once — for [SocialTracker](https://github.com/morgunovtech/social-tracker-bot) and [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot), which had these parts twice and had started to drift, and for anyone building a bot the same way.
+
+**License:** [MIT](LICENSE) · plain Python 3.12+, no dependencies, no Telegram library inside — each bot keeps its own
+
+## What it does
 
 | Module | What it does |
 |---|---|
 | `botkit.i18n` | The interface language. Text is written in Russian in the bot's code and is the key of its translation; `t()`, `plural()` and `fmt_duration()` return it in the chat language, and a string without an entry falls back to Russian. The bot registers where its translations come from. |
 | `botkit.redact` | Secrets out of log lines and error texts: the Bot API token, keys in a URL query, a password in a URL, a session cookie and the secret values the bot knows. One logging formatter covers every logger. |
 | `botkit.loc` | A ceiling on logical lines of code (`python -m botkit.loc --check`): blank lines, comments and docstrings are free, the ceiling per group lives in the project's `pyproject.toml` and only goes down. |
+
+## Privacy
+
+A library: it opens no connection, writes no file and sends nothing anywhere. `botkit.redact` only removes text from log lines.
 
 ## Use
 
@@ -24,7 +32,7 @@ i18n.set_language("en")
 i18n.t("Сохранено")                               # "Saved"
 ```
 
-## Check
+## Tests
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
@@ -38,3 +46,7 @@ Bump `__version__` in `botkit/__init__.py` in a PR; after the merge, tag `vX.Y.Z
 ## What it creates outside the repo
 
 Nothing: no bot, key, server or hosted project. Removing it means deleting the repository — after both bots stop depending on it.
+
+---
+
+Built by [Semyon Morgunov](https://s.morgunov.tech) with Claude Code as pair programmer.
