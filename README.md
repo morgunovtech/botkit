@@ -1,40 +1,40 @@
-# Название проекта
+# botkit
 
-Одна-две фразы: что делает проект и для кого.
+What my self-hosted Telegram bots share, written once: [SocialTracker](https://github.com/morgunovtech/social-tracker-bot) and [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot) had these parts twice, and the two copies had started to drift. Plain Python, no dependencies, no Telegram library inside — each bot keeps its own.
 
-## Запуск
+| Module | What it does |
+|---|---|
+| `botkit.i18n` | The interface language. Text is written in Russian in the bot's code and is the key of its translation; `t()`, `plural()` and `fmt_duration()` return it in the chat language, and a string without an entry falls back to Russian. The bot registers where its translations come from. |
+| `botkit.redact` | Secrets out of log lines and error texts: the Bot API token, keys in a URL query, a password in a URL, a session cookie and the secret values the bot knows. One logging formatter covers every logger. |
+| `botkit.loc` | A ceiling on logical lines of code (`python -m botkit.loc --check`): blank lines, comments and docstrings are free, the ceiling per group lives in the project's `pyproject.toml` and only goes down. |
 
-```bash
-# команды для локального запуска
+## Use
+
+A release is a wheel attached to a tag; a bot pins its URL and hash in `requirements.in`, like every other dependency:
+
+```text
+botkit @ https://github.com/morgunovtech/botkit/releases/download/v0.1.0/botkit-0.1.0-py3-none-any.whl
 ```
 
-## Проверка
+```python
+from botkit import i18n
 
-```bash
-# команды тестов и линтеров — те же, что запускает CI
+i18n.register("en", lambda: (STRINGS, PLURALS))   # called only when English is switched on
+i18n.set_language("en")
+i18n.t("Сохранено")                               # "Saved"
 ```
 
-## Деплой
+## Check
 
-Где работает (Railway, Cloudflare Pages/Workers, VPS…), из какой ветки и как проверить, что деплой прошёл.
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/ruff check . && .venv/bin/python -m botkit.loc --check && .venv/bin/pytest -q
+```
 
-## Что проект создаёт снаружи
+## Release
 
-Всё, что живёт вне репозитория. Без этого списка проект не удалить полностью: код исчезнет, а боты, ключи и серверы останутся.
+Bump `__version__` in `botkit/__init__.py` in a PR; after the merge, tag `vX.Y.Z` on `main` and push the tag. The release workflow tests, builds and attaches the wheel with its `SHA256SUMS`. A release is never rebuilt: the bots pin its hash. Then bump the pin in each bot.
 
-| Ресурс | Где | Как удалить |
-|---|---|---|
-| Telegram-бот @… | @BotFather | `/deletebot` |
-| API-ключ … | кабинет сервиса | отозвать ключ |
-| Проект Cloudflare Pages / Worker … | dash.cloudflare.com | Settings → Delete |
-| Сервис Railway … | railway.com | Settings → Delete service |
-| Сервер / systemd-юнит … | VPS … | `systemctl disable --now …`, удалить файлы |
-| DNS-запись … | Cloudflare DNS | удалить запись |
-| Check в healthchecks.io … | healthchecks.io | удалить check |
+## What it creates outside the repo
 
-## Как удалить проект полностью
-
-1. Пройти таблицу выше и удалить каждый ресурс.
-2. Отозвать все ключи и токены из `.env`.
-3. Удалить репозиторий на GitHub и локальную копию в `~`.
-4. Убрать проект из `~/PROJECTS.md` и запустить `projects-map --update ~/PROJECTS.md`.
+Nothing: no bot, key, server or hosted project. Removing it means deleting the repository — after both bots stop depending on it.

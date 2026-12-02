@@ -1,22 +1,22 @@
 # CLAUDE.md
 
-General rules for every project (branches and PRs, worktrees, no twins, repos in `~`, secrets) live in `~/CLAUDE.md`. This file holds only what is specific to this project.
+General rules for every project (branches and PRs, worktrees, no twins, repos in `~`, secrets) live in `~/CLAUDE.md`; what the bots must do the same way is `~/BOT_PRINCIPLES.md`. This file holds only what is specific to this project.
 
 ## Commands
 
-- Run: `…`
-- Test / lint (the same as CI): `…`
+- Test / lint (the same as CI): `ruff check .`, `python -m botkit.loc --check`, `pytest -q`; the wheel: `python -m build --wheel`.
 
-## Deploy
+## Release
 
-Where it runs, which branch deploys, how to verify a deploy.
+No deploy. A tag `vX.Y.Z` on `main` runs `.github/workflows/release.yml`, which attaches the wheel to a GitHub release. SocialBot and DevOps_Bot pin that wheel's URL and sha256 in `requirements.in` / `requirements.txt`: a published release is never rebuilt or replaced, a fix is a new version, and each bot takes it with a PR that bumps the pin.
 
 ## Conventions
 
-Anything a new session needs to know before changing the code.
-
-- Anything a visitor sees in a browser or a PDF — a page, a status page, a report — wears the morgunov.tech design system: `https://s.morgunov.tech/ds/v1/` (fonts, tokens, base, components; the guide is `about-me-page/ds/v1/USAGE.md`). Colours and type only from the `--v4-*` tokens, IBM Plex, square corners, no shadows, gradients, emoji in the chrome or font-weight 700; themes switch on `data-theme` on `<html>`. A product other people self-host inlines the tokens and takes only the fonts from the DS origin.
+- No dependencies and no Telegram library: the bots run on different ones (python-telegram-bot, aiogram). What needs Telegram stays in the bot until both are on one library.
+- A module moves here only when both bots have it and it is deleted from both in the PRs that take the release (no twins).
+- Behaviour here is a contract for two bots: a change that alters what a function returns is a new minor version and is named in the release notes.
+- User-facing text is Russian in the bots' code; this package holds no translations, only the mechanism.
 
 ## Outside the repo
 
-Keep the "Что проект создаёт снаружи" table in README.md current whenever the project gains a bot, key, server, DNS record or hosted project.
+Nothing is created outside the repository; keep that section of README.md true.
