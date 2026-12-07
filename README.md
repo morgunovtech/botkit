@@ -45,7 +45,9 @@ Bump `__version__` in `botkit/__init__.py` in a PR; after the merge, tag `vX.Y.Z
 
 ## What it creates outside the repo
 
-Nothing: no bot, key, server or hosted project. Removing it means deleting the repository — after both bots stop depending on it.
+- SonarQube Cloud: the GitHub App on this repository and the project `morgunovtech_botkit` (automatic analysis, no config or token in the repo). Teardown: delete the project on sonarcloud.io and remove the repository from the app's installation.
+
+Nothing else: no bot, key, server or hosted project. Removing it means deleting the repository — after both bots stop depending on it.
 
 ---
 
