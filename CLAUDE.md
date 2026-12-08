@@ -8,7 +8,7 @@ General rules for every project (branches and PRs, worktrees, no twins, repos in
 
 ## Release
 
-No deploy. A tag `vX.Y.Z` on `main` runs `.github/workflows/release.yml`, which attaches the wheel to a GitHub release. SocialBot and DevOps_Bot pin that wheel's URL and sha256 in `requirements.in` / `requirements.txt`: a published release is never rebuilt or replaced, a fix is a new version, and each bot takes it with a PR that bumps the pin.
+No deploy. An annotated tag `vX.Y.Z` on `main` (`git tag -a`, never a lightweight one) runs `.github/workflows/release.yml`, which attaches the wheel to a GitHub release. SocialBot and DevOps_Bot pin that wheel's URL and sha256 in `requirements.in` / `requirements.txt`: a published release is never rebuilt or replaced, a fix is a new version, and each bot takes it with a PR that bumps the pin.
 
 ## Conventions
 

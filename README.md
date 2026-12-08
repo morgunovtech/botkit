@@ -41,7 +41,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 
 ## Release
 
-Bump `__version__` in `botkit/__init__.py` in a PR; after the merge, tag `vX.Y.Z` on `main` and push the tag. The release workflow tests, builds and attaches the wheel with its `SHA256SUMS`. A release is never rebuilt: the bots pin its hash. Then bump the pin in each bot.
+Bump `__version__` in `botkit/__init__.py` in a PR; after the merge, tag `main` with an annotated tag and push it: `git tag -a vX.Y.Z -m "botkit vX.Y.Z" && git push origin vX.Y.Z` (an annotated tag, never a lightweight one). The release workflow tests, builds and attaches the wheel with its `SHA256SUMS`. A release is never rebuilt: the bots pin its hash. Then bump the pin in each bot.
 
 ## What it creates outside the repo
 
