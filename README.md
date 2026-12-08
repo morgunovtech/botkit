@@ -10,7 +10,7 @@ The internal library of two bots — [SocialTracker](https://github.com/morgunov
 |---|---|
 | `botkit.i18n` | The interface language. Text is written in Russian in the bot's code and is the key of its translation; `t()`, `plural()` and `fmt_duration()` return it in the chat language, and a string without an entry falls back to Russian. The bot registers where its translations come from. |
 | `botkit.redact` | Secrets out of log lines and error texts: the Bot API token, keys in a URL query, a password in a URL, a session cookie and the secret values the bot knows. One logging formatter covers every logger. |
-| `botkit.loc` | A ceiling on logical lines of code (`python -m botkit.loc --check`): blank lines, comments and docstrings are free, the ceiling per group lives in the project's `pyproject.toml` and only goes down. |
+| `botkit.loc` | A ceiling on logical lines of code (`python -m botkit.loc --check`): blank lines, comments and docstrings are free, the ceiling per group lives in the project's `pyproject.toml` and only goes down. Today only botkit's own CI runs it; the bots have dropped it (TofsDevOps in 3.20.0) or are dropping it (SocialTracker in 1.31.0). |
 
 ## Privacy
 
