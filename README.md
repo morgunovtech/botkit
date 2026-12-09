@@ -1,6 +1,6 @@
 # botkit
 
-The internal library of two bots — [SocialTracker](https://github.com/morgunovtech/social-tracker-bot) and [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot): the parts both had twice, written once. It is public only so that the bots can install it. No support and no promise of stability: it changes whenever the bots need it to, issues are closed, and nothing here is offered for use elsewhere.
+The internal library of two bots — [SocialTracker](https://github.com/morgunovtech/social-tracker-bot) and [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot): the parts both had twice, written once. It is public — on GitHub and on PyPI as [`morgunov-botkit`](https://pypi.org/project/morgunov-botkit/) — only so that the bots can install it. No support and no promise of stability: it changes whenever the bots need it to, issues are closed, and nothing here is offered for use elsewhere.
 
 **License:** [MIT](LICENSE) · plain Python 3.12+, no dependencies, no Telegram library inside — each bot keeps its own
 
@@ -21,10 +21,10 @@ A library: it opens no connection, writes no file and sends nothing anywhere. `b
 
 ## Use
 
-A release is a wheel attached to a tag; a bot pins its URL and hash in `requirements.in`, like every other dependency:
+A release goes to PyPI as `morgunov-botkit` (the name `botkit` is too close to an existing project there); the import stays `botkit`. A bot pins it like every other dependency, and its hashed lock, `pip-audit` and Dependabot treat it like one:
 
 ```text
-botkit @ https://github.com/morgunovtech/botkit/releases/download/v0.2.0/botkit-0.2.0-py3-none-any.whl
+morgunov-botkit==0.2.0
 ```
 
 ```python
@@ -44,10 +44,11 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 
 ## Release
 
-Bump `__version__` in `botkit/__init__.py` in a PR; after the merge, tag `main` with an annotated tag and push it: `git tag -a vX.Y.Z -m "botkit vX.Y.Z" && git push origin vX.Y.Z` (an annotated tag, never a lightweight one). The release workflow tests, builds and attaches the wheel with its `SHA256SUMS`. A release is never rebuilt: the bots pin its hash. Then bump the pin in each bot.
+Bump `__version__` in `botkit/__init__.py` in a PR; after the merge, tag `main` with an annotated tag and push it: `git tag -a vX.Y.Z -m "botkit vX.Y.Z" && git push origin vX.Y.Z` (an annotated tag, never a lightweight one). The release workflow tests, builds, attaches the wheel and the sdist with their `SHA256SUMS` to the GitHub Release and publishes the same files to PyPI. A version is never rebuilt or uploaded twice: the bots pin its hash. Dependabot then opens the bump in each bot.
 
 ## What it creates outside the repo
 
+- PyPI: the project [`morgunov-botkit`](https://pypi.org/project/morgunov-botkit/) on the owner's PyPI account, with a trusted publisher — this repository, `release.yml`, environment `pypi` — so no PyPI token exists anywhere; the GitHub environment `pypi` is created by the first release. Teardown: after both bots stop depending on it, delete the project on pypi.org and the environment in the repository settings.
 - SonarQube Cloud: the GitHub App on this repository and the project `morgunovtech_botkit` (automatic analysis, no config or token in the repo). Teardown: delete the project on sonarcloud.io and remove the repository from the app's installation.
 
 Nothing else: no bot, key, server or hosted project. Removing it means deleting the repository — after both bots stop depending on it.

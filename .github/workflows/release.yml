@@ -1,7 +1,10 @@
 name: Release
 
-# A tag vX.Y.Z publishes the wheel as a release asset: the bots pin its URL
-# and sha256 in their requirements, so a release is never rebuilt or replaced.
+# A tag vX.Y.Z publishes the wheel and the sdist twice, the same files: as a
+# GitHub Release with their SHA256SUMS, and on PyPI as morgunov-botkit. The
+# bots pin the PyPI version by hash, so a version is never rebuilt or replaced.
+# PyPI trusts this workflow in the environment «pypi» (a trusted publisher):
+# no PyPI token exists anywhere.
 on:
   push:
     tags: ["v*"]
@@ -9,8 +12,10 @@ on:
 jobs:
   release:
     runs-on: ubuntu-latest
+    environment: pypi
     permissions:
-      contents: write
+      contents: write   # the GitHub Release
+      id-token: write   # PyPI's trusted publishing
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -21,7 +26,9 @@ jobs:
         run: test "v$(python -c 'import botkit; print(botkit.__version__)')" = "$GITHUB_REF_NAME"
       - run: ruff check . && pytest -q
       - run: python -m build
-      - run: sha256sum dist/* | tee dist/SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes
+      # SHA256SUMS stays out of dist/: PyPI takes only the wheel and the sdist.
+      - run: (cd dist && sha256sum *) | tee SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" dist/* SHA256SUMS --title "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

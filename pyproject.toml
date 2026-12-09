@@ -3,13 +3,16 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "botkit"
+name = "morgunov-botkit"
 dynamic = ["version"]
 description = "What morgunov.tech's self-hosted Telegram bots share: interface language, secret masking in logs, safe text for Telegram HTML, notification priorities, Dependabot PR parsing, a ceiling on lines of code"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 dependencies = []
+
+[project.urls]
+Source = "https://github.com/morgunovtech/botkit"
 
 [tool.setuptools]
 packages = ["botkit"]
