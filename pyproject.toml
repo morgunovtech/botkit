@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "botkit"
 dynamic = ["version"]
-description = "What morgunov.tech's self-hosted Telegram bots share: interface language, secret masking in logs, a ceiling on lines of code"
+description = "What morgunov.tech's self-hosted Telegram bots share: interface language, secret masking in logs, safe text for Telegram HTML, notification priorities, Dependabot PR parsing, a ceiling on lines of code"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
@@ -29,11 +29,12 @@ ignore = ["E501"]
 pythonpath = ["."]
 testpaths = ["tests"]
 
-# The kit keeps to the ceiling it gives the bots (python -m botkit.loc --check).
+# The kit keeps its own ceiling (python -m botkit.loc --check). 0.2.0 raised it
+# once, for the code moved here out of both bots.
 [tool.loc.paths]
 code = ["botkit"]
 tests = ["tests"]
 
 [tool.loc.budget]
-code = 122
-tests = 114
+code = 248
+tests = 200

@@ -10,6 +10,9 @@ The internal library of two bots — [SocialTracker](https://github.com/morgunov
 |---|---|
 | `botkit.i18n` | The interface language. Text is written in Russian in the bot's code and is the key of its translation; `t()`, `plural()` and `fmt_duration()` return it in the chat language, and a string without an entry falls back to Russian. The bot registers where its translations come from. |
 | `botkit.redact` | Secrets out of log lines and error texts: the Bot API token, keys in a URL query, a password in a URL, a session cookie and the secret values the bot knows. One logging formatter covers every logger. |
+| `botkit.text` | Someone else's text in a Telegram HTML message: `clean` drops invisible direction and control characters, `esc` / `esc_attr` / `one_line` escape, `defang` keeps a quoted link readable but not clickable; `clip` cuts without breaking the HTML, `chunks` splits without losing text. |
+| `botkit.notify` | When a notification goes out: the three priorities (`CRITICAL` rings, `NORMAL` waits through quiet hours and a mute, `DIGEST` waits only for a mute) and `held()`, the one rule; quiet hours and mute durations parsed from the chat. Storage and sending stay with each bot. |
+| `botkit.deps` | Dependabot pull requests: what a PR bumps (a group PR is read from its text), whether the major version moves, a new build of the same base image, and whether GitHub's Dependabot app opened it. Linear time on hostile titles. |
 | `botkit.loc` | A ceiling on logical lines of code (`python -m botkit.loc --check`): blank lines, comments and docstrings are free, the ceiling per group lives in the project's `pyproject.toml` and only goes down. Today only botkit's own CI runs it; the bots have dropped it (TofsDevOps in 3.20.0) or are dropping it (SocialTracker in 1.31.0). |
 
 ## Privacy
@@ -21,7 +24,7 @@ A library: it opens no connection, writes no file and sends nothing anywhere. `b
 A release is a wheel attached to a tag; a bot pins its URL and hash in `requirements.in`, like every other dependency:
 
 ```text
-botkit @ https://github.com/morgunovtech/botkit/releases/download/v0.1.0/botkit-0.1.0-py3-none-any.whl
+botkit @ https://github.com/morgunovtech/botkit/releases/download/v0.2.0/botkit-0.2.0-py3-none-any.whl
 ```
 
 ```python
