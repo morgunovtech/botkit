@@ -1,17 +1,6 @@
-# Monthly PRs for the Actions. Add the project's package ecosystem
-# (pip, npm, docker…) with a weekly grouped schedule, e.g.:
-#
-#   - package-ecosystem: pip
-#     directory: /
-#     schedule:
-#       interval: weekly
-#       day: saturday
-#     groups:
-#       deps:
-#         patterns: ["*"]
-#
-# Auto-merge only where CI covers what a bump can break (see
-# Tofs_DevOps_bot/.github/workflows/dependabot-automerge.yml).
+# Monthly PRs for the Actions — the pinned commits of ci.yml and release.yml,
+# morgunovtech/ci's `secrets` among them — and weekly grouped PRs for the tools
+# of requirements-dev.txt. A human merges them: no auto-merge workflow here.
 version: 2
 updates:
   - package-ecosystem: github-actions

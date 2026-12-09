@@ -4,14 +4,16 @@ General rules for every project (branches and PRs, worktrees, no twins, repos in
 
 ## Commands
 
-- Test / lint (the same as CI): `ruff check .`, `python -m botkit.loc --check`, `pytest -q`; the wheel: `python -m build --wheel`.
+- Test / lint (the same as CI): `ruff check .`, `python -m botkit.loc --check`, `pytest -q`; the sdist and the wheel: `python -m build`.
 
 ## Release
 
-No deploy. An annotated tag `vX.Y.Z` on `main` (`git tag -a`, never a lightweight one) runs `.github/workflows/release.yml`, which attaches the wheel to a GitHub release. SocialBot and DevOps_Bot pin that wheel's URL and sha256 in `requirements.in` / `requirements.txt`: a published release is never rebuilt or replaced, a fix is a new version, and each bot takes it with a PR that bumps the pin.
+No deploy. An annotated tag `vX.Y.Z` on `main` (`git tag -a`, never a lightweight one) runs `.github/workflows/release.yml`: it refuses a tag that is not on `main` or differs from `__version__`, attaches the wheel and the sdist with their `SHA256SUMS` to a GitHub Release and publishes the same files to PyPI as `morgunov-botkit`. SocialBot and DevOps_Bot pin `morgunov-botkit==X.Y.Z` in `requirements.in` and its hashes in `requirements.txt`: a published release is never rebuilt or replaced, a fix is a new version, and each bot takes it with a PR that bumps the pin (Dependabot opens it).
 
 ## Conventions
 
+- Anyone can write the text these functions read (a log line, a PR title, a message): every pattern takes time linear in its length, and a test says so.
+- The `secrets` job of CI is `morgunovtech/ci/secrets`, pinned by commit — no copy of its steps here.
 - No dependencies and no Telegram library: the bots run on different ones (python-telegram-bot, aiogram). What needs Telegram stays in the bot until both are on one library.
 - A module moves here only when both bots have it and it is deleted from both in the PRs that take the release (no twins).
 - Behaviour here is a contract for two bots: a change that alters what a function returns is a new minor version and is named in the release notes.

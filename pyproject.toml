@@ -32,12 +32,14 @@ ignore = ["E501"]
 pythonpath = ["."]
 testpaths = ["tests"]
 
-# The kit keeps its own ceiling (python -m botkit.loc --check). 0.2.0 raised it
-# once, for the code moved here out of both bots and its review fixes.
+# The kit keeps its own ceiling (python -m botkit.loc --check). It was raised
+# twice: in 0.2.0 for the code moved here out of both bots, and in 0.3.0 for the
+# fixes of the line-by-line review (more secrets masked, Cyrillic zones in
+# defang, clip and chunks that keep their limit and the HTML) and their tests.
 [tool.loc.paths]
 code = ["botkit"]
 tests = ["tests"]
 
 [tool.loc.budget]
-code = 256
-tests = 220
+code = 280
+tests = 267

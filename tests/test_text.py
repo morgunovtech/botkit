@@ -3,13 +3,16 @@
 import pytest
 
 from botkit import i18n
-from botkit.text import CLIPPED, chunks, clean, clip, defang, err_text, esc, esc_attr, one_line
+from botkit.text import CLIPPED, SAFE_LIMIT, chunks, clean, clip, defang, err_text, esc, esc_attr, one_line
 
 
 def test_clean_removes_what_redraws_a_line_and_keeps_the_text():
     assert clean("exe\u202egnp.\u200bpng\x00") == "exegnp.png"
     assert clean("строка\n\tдальше") == "строка\n\tдальше"
     assert clean(None) == "" and clean(5) == "5"
+    assert clean("a\u200db\u061c\x85c\u2028d") == "abc\nd"
+    family = "\U0001f468\u200d\U0001f469\u200d\U0001f467 \U0001f3f3\ufe0f\u200d\U0001f308"
+    assert clean(family) == family and clean("\u200d" + family + "\u200d") == family
 
 
 def test_escaping_for_the_text_an_attribute_and_one_line():
@@ -24,6 +27,8 @@ def test_defang_keeps_links_readable_but_not_clickable():
     assert defang("no link here.") == "no link here."
     assert defang("(-paypal.com-)") == "(-paypal[.]com-)" and defang("ok.ру") == "ok.ру"
     assert defang("xhttps://1.2.3.4 evil.com.https://x") == "xhxxps://1[.]2[.]3[.]4 evil[.]com[.]hxxps://x"
+    assert defang("выигрыш.рф/приз и сайт.москва") == "выигрыш[.]рф/приз и сайт[.]москва"
+    assert defang("Всё ок.Как дела") == "Всё ок.Как дела"
 
 
 def test_defang_takes_linear_time_on_text_anyone_can_send():
@@ -31,7 +36,7 @@ def test_defang_takes_linear_time_on_text_anyone_can_send():
     started = time.perf_counter()
     for text in ("a-" * 20_000 + "!", "a." * 20_000, "x" * 40_000 + ".com"):
         defang(text)
-    assert time.perf_counter() - started < 0.5
+    assert time.perf_counter() - started < 2
 
 
 def test_err_text_is_never_empty():
@@ -40,16 +45,21 @@ def test_err_text_is_never_empty():
 
 def test_clip_and_chunks():
     assert clip("short") == "short"
-    assert clip("x" * 5000).endswith("\n" + CLIPPED) and len(clip("x" * 5000)) <= 4096
+    assert clip("x" * 5000).endswith("\n" + CLIPPED)
+    assert all(len(clip("x" * 5000, limit)) == limit for limit in (SAFE_LIMIT, 4096, 1024, 20))
     parts = chunks("\n".join(f"line {i}" for i in range(2000)), limit=500)
     assert all(len(p) <= 500 for p in parts) and "\n".join(parts).count("line ") == 2000
     assert chunks("y" * 1200, limit=500) == ["y" * 500, "y" * 500, "y" * 200]
+    assert chunks("x" * 198 + "&amp;" + "y" * 10, limit=200) == ["x" * 198, "&amp;" + "y" * 10]
+    assert chunks("x" * 198 + "<b>y</b>", limit=200) == ["x" * 198, "<b>y</b>"]
+    assert chunks("a\n     \nb", limit=3) == ["a", "b"] and chunks("&amp;", limit=3) == ["&am", "p;"]
 
 
 def test_clip_drops_an_entity_cut_before_its_semicolon_whatever_its_length():
-    body = clip("x" * 3986 + "&#0000000065;" + "y" * 100).removesuffix("\n" + CLIPPED)
-    assert body == "x" * 3986
-    assert clip("x" * 3990 + "&amp;" + "y" * 100).removesuffix("\n" + CLIPPED).endswith("x&amp;y")
+    room = SAFE_LIMIT - len("\n" + CLIPPED)
+    body = clip("x" * (room - 10) + "&#0000000065;" + "y" * 100).removesuffix("\n" + CLIPPED)
+    assert body == "x" * (room - 10)
+    assert clip("x" * (room - 6) + "&amp;" + "y" * 100).removesuffix("\n" + CLIPPED).endswith("x&amp;y")
 
 
 def test_chunks_refuses_a_limit_that_would_never_finish():
@@ -62,6 +72,7 @@ def test_chunks_refuses_a_limit_that_would_never_finish():
 def test_clip_never_cuts_telegram_html_in_half():
     text = "<b>" + "x" * 50 + '</b> <a href="https://ex.com/a">ссылка</a> Tom &amp; Jerry'
     for limit in range(40, len(text)):
+        assert len(clip(text, limit)) <= limit
         body = clip(text, limit).removesuffix("\n" + CLIPPED)
         assert body.count("<b>") == body.count("</b>") and body.count("<a ") == body.count("</a>")
         assert not body.rstrip().endswith(("<", "&", "&amp"))

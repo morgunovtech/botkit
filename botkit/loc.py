@@ -42,6 +42,8 @@ def count(paths: dict[str, list[str]]) -> dict[str, int]:
                     key=lambda pair: len(pair[0].parts), reverse=True)
     totals = dict.fromkeys(paths, 0)
     for root, group in owners:
+        if not root.exists():        # a typo would count nothing and pass for ever
+            raise SystemExit(f"[tool.loc.paths] {group}: no such path — {root.relative_to(ROOT)}")
         for file in [root] if root.is_file() else sorted(root.rglob("*.py")):
             owner = next(r for r, _ in owners if file == r or r in file.parents)
             if owner == root:

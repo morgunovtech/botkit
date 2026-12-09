@@ -19,8 +19,11 @@ _BUMP = re.compile(r"bump (\S+) from (\d++)(\S*) to (\d+)(\S*)", re.I)
 _UPDATES = re.compile(r"Updates `([^`]+)` from (\d++)(\S*) to (\d+)(\S*)")
 _MAJOR_MARK = re.compile(r"update-type:\s*version-update:semver-major")
 # A new build of the same base image: the tag stays, the digest moves —
-# «Bump python from `9aaa474` to `22eafb3`».
-_DIGEST_BUMP = re.compile(r"bump (\S+) from `([0-9a-f]{7,64})` to `([0-9a-f]{7,64})`", re.I)
+# «Bump python from `9aaa474` to `22eafb3`», with the commit prefix and the
+# directory Dependabot may add («build(deps): … in /docker») and nothing else:
+# a title that says more is not only a digest.
+_DIGEST_BUMP = re.compile(r"(?:[\w()!-]++: )?bump (\S+) from `([0-9a-f]{7,64})` to `([0-9a-f]{7,64})`"
+                          r"(?: in /\S*)?", re.I)
 
 
 def is_dependabot(author: object) -> bool:
