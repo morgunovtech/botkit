@@ -133,8 +133,10 @@ def chunks(text: str, limit: int = SAFE_LIMIT) -> list[str]:
     without losing any text (unlike clip). A newline where two pieces meet
     is not kept, and neither is a piece of nothing but spaces: Telegram trims
     every message and refuses an empty one. A line longer than the limit is
-    cut, but not inside a tag or an entity. A tag that spans lines is not
-    carried from one piece to the next — keep a tag on its line."""
+    cut, but not inside a tag or an entity — unless that tag or entity alone
+    is longer than the limit: then it is cut, for no text is ever dropped. A
+    tag that spans lines is not carried from one piece to the next — keep a
+    tag on its line."""
     if limit <= 0:
         raise ValueError(f"limit must be positive, got {limit}")
     if len(text) <= limit:

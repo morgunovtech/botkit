@@ -52,7 +52,7 @@ def test_clip_and_chunks():
     assert chunks("y" * 1200, limit=500) == ["y" * 500, "y" * 500, "y" * 200]
     assert chunks("x" * 198 + "&amp;" + "y" * 10, limit=200) == ["x" * 198, "&amp;" + "y" * 10]
     assert chunks("x" * 198 + "<b>y</b>", limit=200) == ["x" * 198, "<b>y</b>"]
-    assert chunks("a\n     \nb", limit=3) == ["a", "b"]
+    assert chunks("a\n     \nb", limit=3) == ["a", "b"] and chunks("&amp;", limit=3) == ["&am", "p;"]
 
 
 def test_clip_drops_an_entity_cut_before_its_semicolon_whatever_its_length():

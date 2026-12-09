@@ -11,40 +11,57 @@ import logging
 import re
 from collections.abc import Callable, Iterable
 
-# Every pattern starts at a literal or at one character and never rescans a run
-# from inside it: a log line is anyone's text, and the time is linear in its length.
+# A pattern and its mask; the secret is what the pattern matches after its
+# group 1. Every pattern starts at a literal or at one character and never
+# rescans a run from inside it: a log line is anyone's text, and the time is
+# linear in its length.
+_NAME = r"[a-z0-9_-]*(?:key|token|secret|password|cookie|li_at)"
 _PATTERNS = (
-    (re.compile(r"(/bot)\d+:[A-Za-z0-9_-]+"), r"\1<token>"),                    # Bot API, /file/bot… too
+    (re.compile(r"(/bot)\d+:[A-Za-z0-9_-]+"), "<token>"),                       # Bot API, /file/bot… too
     # A bare bot token, whatever stands before its digits: «bot123…», «id_123…».
     (re.compile(r"(?<!\d)\d{6,12}:[A-Za-z0-9_-]{30,}"), "<token>"),
     # Any query or fragment parameter whose name ENDS in a secret word: key,
     # api_key, access_key, auth_token, x_api_key, signature, password…
     (re.compile(r"([?&#][a-z0-9_-]*(?:key|token|secret|password|sig|signature|auth)=)"
-                r"[^&\s'\"]+", re.I), r"\1<redacted>"),
-    # The same names as a key of a dict or of JSON: {'li_at': '…'}, "api_key": "…".
-    (re.compile(r"(['\"][a-z0-9_-]*(?:key|token|secret|password|cookie|li_at)['\"]\s*[:=]\s*['\"])"
-                r"[^'\"]+", re.I), r"\1<redacted>"),
-    # An Authorization header, as a line or as a dict entry.
-    (re.compile(r"(authorization['\"]?\s*[:=]\s*['\"]?(?:(?:bearer|basic|token)\s+)?)[^\s'\"]+", re.I),
-     r"\1<redacted>"),
-    (re.compile(r"(\bli_at=)[^;&\s'\"]+", re.I), r"\1<cookie>"),               # the LinkedIn cookie
-    # user:password@ and token@ in a URL, from its «://».
-    (re.compile(r"(://)[^/\s:@]+:[^/\s@]+@"), r"\1<user>:<pass>@"),
-    (re.compile(r"(://)[^/\s:@]+@"), r"\1<redacted>@"),
+                r"[^&\s'\"]+", re.I), "<redacted>"),
+    # Such a name as a key of a dict or of JSON ({'li_at': '…'}, "api_key": "…")
+    # and an Authorization entry: the value up to the quote that opened it —
+    # the other quote and an escaped one are a part of the value.
+    *((re.compile(rf"(['\"]{_NAME}['\"]\s*[:=]\s*{q})(?:[^{q}\\\n]|\\.)++", re.I), "<redacted>") for q in "'\""),
+    *((re.compile(rf"(authorization['\"]?\s*[:=]\s*{q}(?:[a-z]+\s+)?)(?:[^{q}\\\n]|\\.)++", re.I), "<redacted>")
+      for q in "'\""),
+    # An Authorization header as a line: everything after the scheme, to the
+    # end of the line (Digest carries its secrets in several fields).
+    (re.compile(r"(authorization\s*[:=]\s*(?:[a-z]+\s+)?)[^\s'\"][^\r\n]*", re.I), "<redacted>"),
+    (re.compile(r"(\bli_at=)[^;&\s'\"]+", re.I), "<cookie>"),                  # the LinkedIn cookie
+    # user:password@ and token@ in a URL, between its «://» and the «@» — never
+    # across «/», «?» or «#»: an address in a query is not a login.
+    (re.compile(r"(://)[^/\s:@?#]+:[^/\s@]+(?=@)"), "<user>:<pass>"),
+    (re.compile(r"(://)[^/\s:@?#]+(?=@)"), "<redacted>"),
 )
 # Shorter values are too likely to be ordinary words.
 MIN_SECRET_LEN = 8
 
 
 def redact(text: str, values: Iterable[str] = ()) -> str:
-    """The known values first, the longest first, then the patterns: a pattern
-    rewrites a part of a known value (the query of a hook address) and what is
-    left of it no longer matches; a value inside a longer one leaves its tail."""
-    for value in sorted({v for v in values if v and len(v) >= MIN_SECRET_LEN}, key=len, reverse=True):
-        text = text.replace(value, "<secret>")
-    for rx, sub in _PATTERNS:
-        text = rx.sub(sub, text)
-    return text
+    """Everything a pattern or a known value covers, each looked for in the
+    text as it came: one mask cannot break the match of another (a pattern
+    that rewrote the query of a known hook address left its path; a known
+    value replaced inside a token would leave the token's tail). Runs that
+    overlap become one mask, named by the run that starts first."""
+    spans = [(m.end(1) if rx.groups else m.start(), m.end(), label)
+             for rx, label in _PATTERNS for m in rx.finditer(text)]
+    for value in {v for v in values if v and len(v) >= MIN_SECRET_LEN}:
+        at = text.find(value)
+        while at >= 0:
+            spans.append((at, at + len(value), "<secret>"))
+            at = text.find(value, at + 1)
+    out, pos = [], 0
+    for start, end, label in sorted(spans, key=lambda span: (span[0], -span[1])):
+        if start >= pos:             # a run inside the last mask adds nothing but its end
+            out += [text[pos:start], label]
+        pos = max(pos, end)
+    return "".join(out) + text[pos:]
 
 
 def without_query(text: str) -> str:
