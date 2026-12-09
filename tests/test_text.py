@@ -23,6 +23,7 @@ def test_defang_keeps_links_readable_but_not_clickable():
     assert defang("write to paypal.com\u202e") == "write to paypal[.]com"
     assert defang("no link here.") == "no link here."
     assert defang("(-paypal.com-)") == "(-paypal[.]com-)" and defang("ok.ру") == "ok.ру"
+    assert defang("xhttps://1.2.3.4 evil.com.https://x") == "xhxxps://1[.]2[.]3[.]4 evil[.]com[.]hxxps://x"
 
 
 def test_defang_takes_linear_time_on_text_anyone_can_send():

@@ -25,13 +25,14 @@ CLIPPED = "… (обрезано)"
 _INVISIBLE = dict.fromkeys([*range(0x202A, 0x202F), *range(0x2066, 0x206A), *range(0x200B, 0x2010),
                             *range(0x2060, 0x2065), 0xFEFF, 0x7F,
                             *(c for c in range(0x20) if c not in (0x09, 0x0A))])
-# A URL, or a whole word of letters, digits, dots and hyphens (with what
-# follows a slash); defang() breaks every dot of a word that holds a bare
-# domain anywhere — Telegram links those too. A word is taken whole and
-# never retried from inside: the time is linear in the length.
-_LINKISH = re.compile(r"(?:https?://|www\.)\S+|(?<![\w.-])[\w.-]++(?:/\S*)?", re.IGNORECASE)
-_SCHEME = re.compile(r"https?://|www\.", re.IGNORECASE)
-_DOMAINISH = re.compile(r"[\w-]\.[a-z]{2,}+(?!\w)|www\.", re.IGNORECASE)
+# A URL, or a whole word of letters, digits, dots and hyphens with what
+# follows a slash (a URL glued on included): defang() breaks every dot and
+# scheme of a word that holds a URL or a bare domain anywhere — Telegram
+# links those too. A word is taken whole and never retried from inside: the
+# time is linear in the length.
+_LINKISH = re.compile(r"(?:https?://|www\.)\S+|(?<![\w.-])[\w.-]++(?::?/\S*)?", re.IGNORECASE)
+_DOMAINISH = re.compile(r"[\w-]\.[a-z]{2,}+(?!\w)|www\.|https?://", re.IGNORECASE)
+_SCHEME = re.compile(r"http(?=s?://)", re.IGNORECASE)
 _TAG = re.compile(r"<(/?)([a-zA-Z][\w-]*+)[^>]*+>")
 _HALF_ENTITY = re.compile(r"&#?\w*\Z")
 
@@ -66,11 +67,9 @@ def defang(text: object) -> str:
 
     def _one(match: re.Match) -> str:
         word = match.group(0)
-        if _SCHEME.match(word):
-            word = re.sub(r"^http", "hxxp", word, flags=re.IGNORECASE)
-        elif not _DOMAINISH.search(word):
+        if not _DOMAINISH.search(word):
             return word
-        return word.replace(".", "[.]")
+        return _SCHEME.sub("hxxp", word).replace(".", "[.]")
 
     return _LINKISH.sub(_one, clean(text))
 
