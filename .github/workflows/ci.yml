@@ -41,4 +41,4 @@ jobs:
       - run: python -m botkit.loc --check
       - run: pytest -q
       # The wheel the bots install: it must build, and import with nothing else installed.
-      - run: python -m build --wheel && pip install --no-deps dist/*.whl && python -c "import botkit.i18n, botkit.redact, botkit.loc"
+      - run: python -m build --wheel && pip install --no-deps dist/*.whl && python -c "import botkit.i18n, botkit.redact, botkit.loc, botkit.text, botkit.notify, botkit.deps"
