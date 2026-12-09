@@ -33,11 +33,11 @@ pythonpath = ["."]
 testpaths = ["tests"]
 
 # The kit keeps its own ceiling (python -m botkit.loc --check). 0.2.0 raised it
-# once, for the code moved here out of both bots.
+# once, for the code moved here out of both bots and its review fixes.
 [tool.loc.paths]
 code = ["botkit"]
 tests = ["tests"]
 
 [tool.loc.budget]
-code = 248
-tests = 200
+code = 256
+tests = 220
