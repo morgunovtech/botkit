@@ -37,6 +37,7 @@ def test_a_secret_under_its_name_in_a_dict_a_header_and_a_fragment():
     assert redact('Authorization: Digest username="alice", response="abc123"\nnext') == (
         "Authorization: Digest <redacted>\nnext"
     )
+    assert redact("Authorization: abcdefgh\nnext line") == "Authorization: <redacted>\nnext line"
     assert redact("{'Authorization': 'Basic dXNlcjpwYXNz'}") == "{'Authorization': 'Basic <redacted>'}"
     assert redact("https://app.example/cb#access_token=abc&state=1") == (
         "https://app.example/cb#access_token=<redacted>&state=1"

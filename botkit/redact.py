@@ -28,11 +28,12 @@ _PATTERNS = (
     # and an Authorization entry: the value up to the quote that opened it —
     # the other quote and an escaped one are a part of the value.
     *((re.compile(rf"(['\"]{_NAME}['\"]\s*[:=]\s*{q})(?:[^{q}\\\n]|\\.)++", re.I), "<redacted>") for q in "'\""),
-    *((re.compile(rf"(authorization['\"]?\s*[:=]\s*{q}(?:[a-z]+\s+)?)(?:[^{q}\\\n]|\\.)++", re.I), "<redacted>")
+    *((re.compile(rf"(authorization['\"]?\s*[:=]\s*{q}(?:[a-z]+[ \t]+)?)(?:[^{q}\\\n]|\\.)++", re.I), "<redacted>")
       for q in "'\""),
     # An Authorization header as a line: everything after the scheme, to the
-    # end of the line (Digest carries its secrets in several fields).
-    (re.compile(r"(authorization\s*[:=]\s*(?:[a-z]+\s+)?)[^\s'\"][^\r\n]*", re.I), "<redacted>"),
+    # end of the line (Digest carries its secrets in several fields). The
+    # scheme is a word followed by more on the same line — never the value.
+    (re.compile(r"(authorization[ \t]*[:=][ \t]*(?:[a-z]+[ \t]+)?)[^\s'\"][^\r\n]*", re.I), "<redacted>"),
     (re.compile(r"(\bli_at=)[^;&\s'\"]+", re.I), "<cookie>"),                  # the LinkedIn cookie
     # user:password@ and token@ in a URL, between its «://» and the «@» — never
     # across «/», «?» or «#»: an address in a query is not a login.
@@ -48,7 +49,9 @@ def redact(text: str, values: Iterable[str] = ()) -> str:
     text as it came: one mask cannot break the match of another (a pattern
     that rewrote the query of a known hook address left its path; a known
     value replaced inside a token would leave the token's tail). Runs that
-    overlap become one mask, named by the run that starts first."""
+    overlap become one mask, named by the run that starts first. The time is
+    linear in the text; a known value that overlaps itself («aaaa…») costs
+    its own length at each place it stands — the values are the bot's own."""
     spans = [(m.end(1) if rx.groups else m.start(), m.end(), label)
              for rx, label in _PATTERNS for m in rx.finditer(text)]
     for value in {v for v in values if v and len(v) >= MIN_SECRET_LEN}:
