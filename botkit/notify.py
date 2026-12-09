@@ -9,13 +9,18 @@ mute deadline are stored, and the sending itself, stay with each bot.
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from enum import Enum
 
 # The longest a duration from the chat may mean: «/mute 99999999999d» must
 # not crash timedelta.
 MAX_DURATION = timedelta(days=366)
-_UNITS = {"m": 60, "h": 3600, "d": 86400}
+# The words fmt_duration() writes are read back: «2ч», «30 мин», «1 дн».
+_UNITS = {"": 60, "m": 60, "min": 60, "м": 60, "мин": 60, "h": 3600, "ч": 3600, "d": 86400, "д": 86400, "дн": 86400}
+_DURATION = re.compile(r"(\d+)\s*([^\W\d_]*)")
+# What a phone keyboard writes for a hyphen: en dash, em dash, minus.
+_DASHES = str.maketrans("–—−", "---")
 
 
 class Priority(Enum):
@@ -33,10 +38,9 @@ def held(priority: Priority, muted: bool, quiet: bool) -> bool:
 
 
 def parse_hour_range(raw: str | None) -> tuple[int, int] | None:
-    """'23-8' → (23, 8); None for 'off', empty, malformed or equal hours."""
-    if not raw or "-" not in raw:
-        return None
-    start, _, end = raw.partition("-")
+    """'23-8' → (23, 8), a dash of any length; None for 'off', empty,
+    malformed or equal hours."""
+    start, _, end = (raw or "").translate(_DASHES).partition("-")
     try:
         hours = (int(start), int(end))
     except ValueError:
@@ -54,14 +58,12 @@ def in_hours(hours: tuple[int, int] | None, hour: int) -> bool:
 
 
 def parse_duration(arg: str | None) -> timedelta | None:
-    """'1h', '8h', '30m', '1d', '45' (minutes) → timedelta; None when it is
-    unparseable, zero or longer than a year."""
-    arg = (arg or "").strip().lower()
-    if not arg:
-        return None
-    unit = _UNITS.get(arg[-1])
+    """'1h', '8h', '30m', '1d', '45' (minutes), '2ч', '30 мин', '1дн' →
+    timedelta; None when it is unparseable, zero or longer than a year."""
+    m = _DURATION.fullmatch((arg or "").strip().lower())
+    unit = _UNITS.get(m.group(2)) if m else None
     try:
-        seconds = int(arg[:-1]) * unit if unit else int(arg) * 60
-    except ValueError:
+        seconds = int(m.group(1)) * unit if unit else 0
+    except ValueError:               # more digits than int() reads
         return None
     return timedelta(seconds=seconds) if 0 < seconds <= MAX_DURATION.total_seconds() else None

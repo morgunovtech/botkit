@@ -19,19 +19,29 @@ SAFE_LIMIT = TG_MESSAGE_LIMIT - 100
 CLIPPED = "… (обрезано)"
 
 # Characters that change how the rest of a line reads while staying invisible:
-# direction overrides and isolates (U+202A–U+202E, U+2066–U+2069 — «exe.png»
-# reads «gnp.exe»), zero-width and joiner marks (U+200B–U+200F, U+2060–U+2064),
-# the byte-order mark and C0 controls other than newline and tab.
-_INVISIBLE = dict.fromkeys([*range(0x202A, 0x202F), *range(0x2066, 0x206A), *range(0x200B, 0x2010),
-                            *range(0x2060, 0x2065), 0xFEFF, 0x7F,
-                            *(c for c in range(0x20) if c not in (0x09, 0x0A))])
+# direction overrides, isolates and marks (U+202A–U+202E, U+2066–U+2069,
+# U+200E, U+200F, U+061C — «exe.png» reads «gnp.exe»), zero-width marks
+# (U+200B, U+200C, U+2060–U+2064), the byte-order mark, and the C0 and C1
+# controls other than newline and tab. The line and paragraph separators
+# become a newline. The joiner (U+200D) is _LONE_ZWJ's.
+_INVISIBLE = {**dict.fromkeys([*range(0x202A, 0x202F), *range(0x2066, 0x206A), 0x200B, 0x200C, 0x200E, 0x200F,
+                               0x061C, *range(0x2060, 0x2065), 0xFEFF, *range(0x7F, 0xA0),
+                               *(c for c in range(0x20) if c not in (0x09, 0x0A))]),
+              0x2028: "\n", 0x2029: "\n"}
+# The joiner stays only between two emoji, where it draws one picture out of
+# several (a family, a flag); anywhere else it is one more invisible mark.
+_EMOJI = "\u2190-\u2bff\U0001f000-\U0001faff"
+_LONE_ZWJ = re.compile(f"(?<![{_EMOJI}\ufe0f])\u200d|\u200d(?![{_EMOJI}])")
 # A URL, or a whole word of letters, digits, dots and hyphens with what
 # follows a slash (a URL glued on included): defang() breaks every dot and
 # scheme of a word that holds a URL or a bare domain anywhere — Telegram
 # links those too. A word is taken whole and never retried from inside: the
-# time is linear in the length.
+# time is linear in the length. A bare domain ends in Latin letters or in one
+# of the Cyrillic zones Telegram links without a scheme (the common TLDs of
+# tdlib's MessageEntity.cpp): «выигрыш.рф» is a link, «ок.Как дела» is not.
 _LINKISH = re.compile(r"(?:https?://|www\.)\S+|(?<![\w.-])[\w.-]++(?::?/\S*)?", re.IGNORECASE)
-_DOMAINISH = re.compile(r"[\w-]\.[a-z]{2,}+(?!\w)|www\.|https?://", re.IGNORECASE)
+_DOMAINISH = re.compile(r"[\w-]\.(?:[a-z]{2,}+|бг|бел|дети|ею|католик|ком|мкд|мон|москва|онлайн|орг|рус|рф|сайт|срб"
+                        r"|укр|қаз)(?!\w)|www\.|https?://", re.IGNORECASE)
 _SCHEME = re.compile(r"http(?=s?://)", re.IGNORECASE)
 _TAG = re.compile(r"<(/?)([a-zA-Z][\w-]*+)[^>]*+>")
 _HALF_ENTITY = re.compile(r"&#?\w*\Z")
@@ -40,7 +50,7 @@ _HALF_ENTITY = re.compile(r"&#?\w*\Z")
 def clean(value: object) -> str:
     """Someone else's text as it will be shown: no direction overrides, no
     zero-width marks, no control characters; None is empty."""
-    return "" if value is None else str(value).translate(_INVISIBLE)
+    return "" if value is None else _LONE_ZWJ.sub("", str(value).translate(_INVISIBLE))
 
 
 def esc(value: object) -> str:
@@ -63,7 +73,8 @@ def one_line(value: object) -> str:
 def defang(text: object) -> str:
     """Quoted, untrusted text made safe to show: cleaned, and links readable
     but not clickable — https://evil.example/x → hxxps://evil[.]example/x.
-    Telegram links every URL and bare domain whether or not previews are on."""
+    Telegram links every URL and bare domain whether or not previews are on.
+    Not escaped: esc() comes after. A @mention stays a mention."""
 
     def _one(match: re.Match) -> str:
         word = match.group(0)
@@ -79,16 +90,14 @@ def err_text(e: BaseException) -> str:
     return str(e) or type(e).__name__
 
 
-def clip(text: str, limit: int = SAFE_LIMIT) -> str:
-    """Cut to the limit without breaking Telegram HTML: a tag or an entity
-    cut in half is dropped and tags left open are closed — otherwise
-    Telegram rejects the whole message («can't parse entities»)."""
-    if len(text) <= limit:
-        return text
-    cut = text[:limit]
+def _whole(cut: str) -> str:
+    """Without the tag or the entity cut in half at its end."""
     if cut.rfind("<") > cut.rfind(">"):
         cut = cut[:cut.rfind("<")]
-    cut = _HALF_ENTITY.sub("", cut)   # &amp or &#00000000 cut before its «;»
+    return _HALF_ENTITY.sub("", cut)   # &amp or &#00000000 cut before its «;»
+
+
+def _closers(cut: str) -> str:
     open_tags: list[str] = []
     for m in _TAG.finditer(cut):
         name = m.group(2).lower()
@@ -96,13 +105,36 @@ def clip(text: str, limit: int = SAFE_LIMIT) -> str:
             open_tags.append(name)
         elif name in open_tags:
             del open_tags[len(open_tags) - 1 - open_tags[::-1].index(name)]
-    return cut.rstrip() + "".join(f"</{tag}>" for tag in reversed(open_tags)) + "\n" + t(CLIPPED)
+    return "".join(f"</{tag}>" for tag in reversed(open_tags))
+
+
+def clip(text: str, limit: int = SAFE_LIMIT) -> str:
+    """Cut to the limit without breaking Telegram HTML: a tag or an entity
+    cut in half is dropped and tags left open are closed — otherwise
+    Telegram rejects the whole message («can't parse entities»). The result,
+    with the closing tags and the mark, is never longer than the limit
+    (unless the limit is shorter than the mark alone)."""
+    if len(text) <= limit:
+        return text
+    mark = "\n" + t(CLIPPED)
+    room = max(limit - len(mark), 0)
+    cut = text[:room]
+    while True:
+        cut = _whole(cut).rstrip()
+        tail = _closers(cut)
+        over = len(cut) + len(tail) - room
+        if over <= 0 or not cut:
+            return cut + tail + mark
+        cut = cut[:max(len(cut) - over, 0)]
 
 
 def chunks(text: str, limit: int = SAFE_LIMIT) -> list[str]:
     """Split a long message on newlines into pieces of at most `limit`
     without losing any text (unlike clip). A newline where two pieces meet
-    is not kept: Telegram trims every message and refuses an empty one."""
+    is not kept, and neither is a piece of nothing but spaces: Telegram trims
+    every message and refuses an empty one. A line longer than the limit is
+    cut, but not inside a tag or an entity. A tag that spans lines is not
+    carried from one piece to the next — keep a tag on its line."""
     if limit <= 0:
         raise ValueError(f"limit must be positive, got {limit}")
     if len(text) <= limit:
@@ -111,17 +143,13 @@ def chunks(text: str, limit: int = SAFE_LIMIT) -> list[str]:
     buf = ""
     for line in text.split("\n"):
         while len(line) > limit:
-            if buf:
-                out.append(buf)
-                buf = ""
-            out.append(line[:limit])
-            line = line[limit:]
+            piece = _whole(line[:limit]) or line[:limit]
+            out += [buf, piece]
+            buf, line = "", line[len(piece):]
         candidate = f"{buf}\n{line}" if buf else line
         if len(candidate) > limit:
             out.append(buf)
             buf = line
         else:
             buf = candidate
-    if buf:
-        out.append(buf)
-    return out
+    return [part for part in [*out, buf] if part.strip()]

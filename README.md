@@ -9,11 +9,11 @@ The internal library of two bots — [SocialTracker](https://github.com/morgunov
 | Module | What it does |
 |---|---|
 | `botkit.i18n` | The interface language. Text is written in Russian in the bot's code and is the key of its translation; `t()`, `plural()` and `fmt_duration()` return it in the chat language, and a string without an entry falls back to Russian. The bot registers where its translations come from. |
-| `botkit.redact` | Secrets out of log lines and error texts: the Bot API token, keys in a URL query, a password in a URL, a session cookie and the secret values the bot knows. One logging formatter covers every logger. |
-| `botkit.text` | Someone else's text in a Telegram HTML message: `clean` drops invisible direction and control characters, `esc` / `esc_attr` / `one_line` escape, `defang` keeps a quoted link readable but not clickable; `clip` cuts without breaking the HTML, `chunks` splits without losing text. |
-| `botkit.notify` | When a notification goes out: the three priorities (`CRITICAL` rings, `NORMAL` waits through quiet hours and a mute, `DIGEST` waits only for a mute) and `held()`, the one rule; quiet hours and mute durations parsed from the chat. Storage and sending stay with each bot. |
+| `botkit.redact` | Secrets out of log lines and error texts: the Bot API token, keys in a URL query or fragment and under such a name in a dict or JSON, an `Authorization` header, a password or a token in a URL, a session cookie, and the secret values the bot knows — those first, the longest first. One logging formatter covers every logger. |
+| `botkit.text` | Someone else's text in a Telegram HTML message: `clean` drops invisible direction and control characters (the joiner stays inside an emoji), `esc` / `esc_attr` / `one_line` escape, `defang` keeps a quoted link readable but not clickable — a Latin domain and the Cyrillic zones Telegram links (`.рф`, `.москва`…); `clip` cuts without breaking the HTML and never past the limit, `chunks` splits without losing text and never inside a tag or an entity. |
+| `botkit.notify` | When a notification goes out: the three priorities (`CRITICAL` rings, `NORMAL` waits through quiet hours and a mute, `DIGEST` waits only for a mute) and `held()`, the one rule; quiet hours and mute durations parsed from the chat as people type them (`23–8`, `2ч`, `30 мин`). Storage and sending stay with each bot. |
 | `botkit.deps` | Dependabot pull requests: what a PR bumps (a group PR is read from its text), whether the major version moves, a new build of the same base image, and whether GitHub's Dependabot app opened it. Linear time on hostile titles. |
-| `botkit.loc` | A ceiling on logical lines of code (`python -m botkit.loc --check`): blank lines, comments and docstrings are free, the ceiling per group lives in the project's `pyproject.toml` and only goes down. Today only botkit's own CI runs it; the bots have dropped it (TofsDevOps in 3.20.0) or are dropping it (SocialTracker in 1.31.0). |
+| `botkit.loc` | A ceiling on logical lines of code (`python -m botkit.loc --check`): blank lines, comments and docstrings are free, the ceiling per group lives in the project's `pyproject.toml` and only goes down; a path that does not exist is an error. Today only botkit's own CI runs it; the bots have dropped it (TofsDevOps in 3.20.0) or are dropping it (SocialTracker in 1.31.0). |
 
 ## Privacy
 
@@ -24,7 +24,7 @@ A library: it opens no connection, writes no file and sends nothing anywhere. `b
 A release goes to PyPI as `morgunov-botkit` (the name `botkit` is too close to an existing project there); the import stays `botkit`. A bot pins it like every other dependency, and its hashed lock, `pip-audit` and Dependabot treat it like one:
 
 ```text
-morgunov-botkit==0.2.0
+morgunov-botkit==0.3.0
 ```
 
 ```python
@@ -44,7 +44,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 
 ## Release
 
-Bump `__version__` in `botkit/__init__.py` in a PR; after the merge, tag `main` with an annotated tag and push it: `git tag -a vX.Y.Z -m "botkit vX.Y.Z" && git push origin vX.Y.Z` (an annotated tag, never a lightweight one). The release workflow tests, builds, attaches the wheel and the sdist with their `SHA256SUMS` to the GitHub Release and publishes the same files to PyPI. A version is never rebuilt or uploaded twice: the bots pin its hash. Dependabot then opens the bump in each bot.
+Bump `__version__` in `botkit/__init__.py` in a PR; after the merge, tag `main` with an annotated tag and push it: `git tag -a vX.Y.Z -m "botkit vX.Y.Z" && git push origin vX.Y.Z` (an annotated tag, never a lightweight one). The release workflow refuses a tag that is not a commit of `main` or differs from `__version__`; then it tests, builds, and attaches the wheel and the sdist with their `SHA256SUMS` to the GitHub Release. A second job — the only one PyPI's permission is given to, and one that runs none of the project's code — publishes the same files to PyPI. A version is never rebuilt or uploaded twice: the bots pin its hash. Dependabot then opens the bump in each bot.
 
 ## What it creates outside the repo
 

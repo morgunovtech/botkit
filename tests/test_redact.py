@@ -11,6 +11,7 @@ TOKEN = "123456789:AAFakeTokenValueForTestsOnly_abcdefghijk"
 def test_bot_api_url_and_bare_token():
     assert redact(f"https://api.telegram.org/bot{TOKEN}/getMe") == "https://api.telegram.org/bot<token>/getMe"
     assert redact(f"token={TOKEN} rejected") == "token=<token> rejected"
+    assert redact(f"bot{TOKEN} and id_{TOKEN}") == "bot<token> and id_<token>"
 
 
 def test_query_keys_cookie_and_url_password():
@@ -21,13 +22,27 @@ def test_query_keys_cookie_and_url_password():
         "https://graph.facebook.com/me?access_token=<redacted>"
     )
     assert redact("cookies={'li_at': 'x'}; li_at=AQEDAVeryLongCookie; other=1") == (
-        "cookies={'li_at': 'x'}; li_at=<cookie>; other=1"
+        "cookies={'li_at': '<redacted>'}; li_at=<cookie>; other=1"
     )
     assert redact("socks5://user:pa55word@proxy.example:1080") == "socks5://<user>:<pass>@proxy.example:1080"
+    assert redact("clone https://ghp_Fake@github.com/a/b.git") == "clone https://<redacted>@github.com/a/b.git"
+    assert redact("see http://host:8080/@user and a@b.example") == "see http://host:8080/@user and a@b.example"
+
+
+def test_a_secret_under_its_name_in_a_dict_a_header_and_a_fragment():
+    assert redact("""{"api_key": "abc123", 'page': '2'}""") == """{"api_key": "<redacted>", 'page': '2'}"""
+    assert redact("Authorization: Bearer abc.def-123") == "Authorization: Bearer <redacted>"
+    assert redact("{'Authorization': 'Basic dXNlcjpwYXNz'}") == "{'Authorization': 'Basic <redacted>'}"
+    assert redact("https://app.example/cb#access_token=abc&state=1") == (
+        "https://app.example/cb#access_token=<redacted>&state=1"
+    )
 
 
 def test_known_values_are_masked_but_short_ones_are_not():
     assert redact("ping https://hc-ping.com/abcd-1234 ok", ["https://hc-ping.com/abcd-1234"]) == "ping <secret> ok"
+    hook = "https://hooks.example/abc?token=s3cretvalue"
+    assert redact(f"POST {hook} failed", [hook]) == "POST <secret> failed"
+    assert redact("key abcdefgh-ijklmnop", ["abcdefgh", "abcdefgh-ijklmnop"]) == "key <secret>"
     short = "a" * (MIN_SECRET_LEN - 1)
     assert redact(f"word {short}", [short, ""]) == f"word {short}"
 
@@ -67,3 +82,11 @@ def test_without_query_hides_the_whole_query():
     assert without_query("GET https://api.example.com/v1?anything=secret failed") == (
         "GET https://api.example.com/v1?… failed"
     )
+
+
+def test_redact_takes_linear_time_on_text_anyone_can_send():
+    import time
+    started = time.perf_counter()
+    for text in ("a." * 100_000, "://" + "a:" * 100_000, "'" + "key" * 60_000, "?" + "a" * 200_000):
+        redact(text)
+    assert time.perf_counter() - started < 2

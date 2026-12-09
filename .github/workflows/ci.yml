@@ -5,24 +5,22 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  # Private repos on the free plan get no GitHub secret scanning; this job
-  # fills the gap for every project made from the template.
+  # The scan every morgunovtech repository runs, written once in morgunovtech/ci:
+  # checkout with history, then gitleaks over the commits of the push or the PR.
   secrets:
     name: secrets
-    # The action lists the PR's commits through the API; the default token
+    # gitleaks lists the PR's commits through the API; the default token
     # cannot read pull requests.
     permissions:
       contents: read
       pull-requests: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v3
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: morgunovtech/ci/secrets@e447d3682eb01358db899475e50b3de175450bbf # v0.1.1
 
   test:
     name: lint · test · build
@@ -32,6 +30,8 @@ jobs:
         python: ["3.12", "3.13", "3.14", "3.15"]   # every Python the bots run on
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
@@ -40,5 +40,14 @@ jobs:
       - run: ruff check .
       - run: python -m botkit.loc --check
       - run: pytest -q
-      # The wheel the bots install: it must build, and import with nothing else installed.
-      - run: python -m build --wheel && pip install --no-deps dist/*.whl && python -c "import botkit.i18n, botkit.redact, botkit.loc, botkit.text, botkit.notify, botkit.deps"
+      # What a release publishes, built the way the release builds it (the sdist,
+      # then the wheel out of it). The wheel goes into an empty venv and is
+      # imported from outside the checkout: what answers is the installed
+      # package, alone, and not the source tree.
+      - name: The wheel builds and imports with nothing else installed
+        run: |
+          python -m build
+          python -m venv "$RUNNER_TEMP/wheel"
+          "$RUNNER_TEMP/wheel/bin/pip" install --no-index dist/*.whl
+          cd "$RUNNER_TEMP"
+          wheel/bin/python -c "import botkit, botkit.i18n, botkit.redact, botkit.loc, botkit.text, botkit.notify, botkit.deps; print(botkit.__version__, botkit.__file__)"

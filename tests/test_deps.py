@@ -26,9 +26,13 @@ def test_a_new_build_of_the_same_base_image():
     assert not is_major_bump("Bump python from `9aaa474` to `22eafb3`")
     assert not is_digest_bump("Bump python from 3.14-slim-trixie to 3.15-slim-trixie")
     assert short_bump("Bump python from `9aaa474abc` to `22eafb3def`") == "python 9aaa474→22eafb3"
+    prefixed = "build(deps): bump python from `9aaa474` to `22eafb3` in /docker"
+    assert is_digest_bump(prefixed) and short_bump(prefixed) == "python 9aaa474→22eafb3"
+    assert not is_digest_bump("Bump python from `9aaa474` to `22eafb3` and something else")
 
 
 def test_a_long_run_of_digits_does_not_stall_the_parser():
+    assert not is_digest_bump("a" * 50_000 + ": bump x") and not is_digest_bump("bump " * 20_000)
     hostile = "bump x from " + "1" * 50_000 + "a to"
     started = time.monotonic()
     assert not is_major_bump(hostile, "Updates `x` from " + "2" * 50_000 + "b to")

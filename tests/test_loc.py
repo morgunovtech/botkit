@@ -1,5 +1,7 @@
 """Logical lines: code counts, blank lines, comments and docstrings do not."""
 
+import pytest
+
 from botkit import loc
 
 SOURCE = '''"""Module docstring,
@@ -35,3 +37,6 @@ def test_groups_budget_and_the_exit_code(tmp_path, monkeypatch, capsys):
         '[tool.loc.paths]\ncode = ["app"]\nlocales = ["app/locales"]\n[tool.loc.budget]\ncode = 2\nlocales = 1\n'
     )
     assert loc.main(["--check"]) == 0
+    (tmp_path / "pyproject.toml").write_text('[tool.loc.paths]\ncode = ["ap"]\n[tool.loc.budget]\ncode = 9\n')
+    with pytest.raises(SystemExit, match="no such path — ap"):
+        loc.main(["--check"])

@@ -1,6 +1,7 @@
 """Secrets out of log lines and error texts: the Bot API token, tokens and
-keys in a URL query, a password in a URL, a session cookie, plus the secret
-values the bot knows (its own token, keys sent in the chat, watchdog and hook
+keys in a URL query or under such a name in a dict, an Authorization header,
+a password or a token in a URL, a session cookie, plus the secret values the
+bot knows (its own token, keys sent in the chat, watchdog and hook
 addresses). One formatter covers the message, its arguments and the traceback
 of every logger — the Telegram library, aiohttp and apscheduler included."""
 
@@ -10,26 +11,39 @@ import logging
 import re
 from collections.abc import Callable, Iterable
 
+# Every pattern starts at a literal or at one character and never rescans a run
+# from inside it: a log line is anyone's text, and the time is linear in its length.
 _PATTERNS = (
     (re.compile(r"(/bot)\d+:[A-Za-z0-9_-]+"), r"\1<token>"),                    # Bot API, /file/bot… too
-    (re.compile(r"\b\d{6,12}:[A-Za-z0-9_-]{30,}"), "<token>"),                 # a bare bot token
-    # Any query parameter whose name ENDS in a secret word: key, api_key,
-    # access_key, auth_token, x_api_key, signature, password…
-    (re.compile(r"([?&][a-z0-9_-]*(?:key|token|secret|password|sig|signature|auth)=)"
+    # A bare bot token, whatever stands before its digits: «bot123…», «id_123…».
+    (re.compile(r"(?<!\d)\d{6,12}:[A-Za-z0-9_-]{30,}"), "<token>"),
+    # Any query or fragment parameter whose name ENDS in a secret word: key,
+    # api_key, access_key, auth_token, x_api_key, signature, password…
+    (re.compile(r"([?&#][a-z0-9_-]*(?:key|token|secret|password|sig|signature|auth)=)"
                 r"[^&\s'\"]+", re.I), r"\1<redacted>"),
+    # The same names as a key of a dict or of JSON: {'li_at': '…'}, "api_key": "…".
+    (re.compile(r"(['\"][a-z0-9_-]*(?:key|token|secret|password|cookie|li_at)['\"]\s*[:=]\s*['\"])"
+                r"[^'\"]+", re.I), r"\1<redacted>"),
+    # An Authorization header, as a line or as a dict entry.
+    (re.compile(r"(authorization['\"]?\s*[:=]\s*['\"]?(?:(?:bearer|basic|token)\s+)?)[^\s'\"]+", re.I),
+     r"\1<redacted>"),
     (re.compile(r"(\bli_at=)[^;&\s'\"]+", re.I), r"\1<cookie>"),               # the LinkedIn cookie
-    (re.compile(r"(\b[a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@", re.I), r"\1<user>:<pass>@"),
+    # user:password@ and token@ in a URL, from its «://».
+    (re.compile(r"(://)[^/\s:@]+:[^/\s@]+@"), r"\1<user>:<pass>@"),
+    (re.compile(r"(://)[^/\s:@]+@"), r"\1<redacted>@"),
 )
 # Shorter values are too likely to be ordinary words.
 MIN_SECRET_LEN = 8
 
 
 def redact(text: str, values: Iterable[str] = ()) -> str:
+    """The known values first, the longest first, then the patterns: a pattern
+    rewrites a part of a known value (the query of a hook address) and what is
+    left of it no longer matches; a value inside a longer one leaves its tail."""
+    for value in sorted({v for v in values if v and len(v) >= MIN_SECRET_LEN}, key=len, reverse=True):
+        text = text.replace(value, "<secret>")
     for rx, sub in _PATTERNS:
         text = rx.sub(sub, text)
-    for value in values:
-        if value and len(value) >= MIN_SECRET_LEN:
-            text = text.replace(value, "<secret>")
     return text
 
 
