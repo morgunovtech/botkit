@@ -78,6 +78,15 @@ def test_clip_never_cuts_telegram_html_in_half():
         assert not body.rstrip().endswith(("<", "&", "&amp"))
 
 
+def test_clip_reads_the_tags_in_linear_time():
+    import time
+    started = time.perf_counter()
+    for text in ("<a" * 60_000, "<i>" * 10_000 + "</b>" * 10_000):
+        clip(text, len(text) - 1)
+    assert time.perf_counter() - started < 1
+    assert clip("<i>x<b>y<i>z</i>" + "w" * 30, 45) == "<i>x<b>y<i>z</i>" + "w" * 8 + "</b></i>\n" + CLIPPED
+
+
 def test_the_clip_mark_is_in_the_chat_language():
     i18n.register("en", lambda: ({CLIPPED: "… (clipped)"}, {}))
     try:
