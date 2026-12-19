@@ -98,14 +98,18 @@ def _whole(cut: str) -> str:
 
 
 def _closers(cut: str) -> str:
-    open_tags: list[str] = []
-    for m in _TAG.finditer(cut):
+    """The closing tags of what is left open, innermost first. Linear in the
+    text: no tag can end past the last «>», so _TAG is not tried there (every
+    «<» after it would scan to the end), and a closing tag takes the last open
+    tag of its name from that name's own list, not by searching them all."""
+    where: dict[str, list[int]] = {}   # a name → where each of its open tags starts
+    for m in _TAG.finditer(cut, 0, cut.rfind(">") + 1):
         name = m.group(2).lower()
         if not m.group(1):
-            open_tags.append(name)
-        elif name in open_tags:
-            del open_tags[len(open_tags) - 1 - open_tags[::-1].index(name)]
-    return "".join(f"</{tag}>" for tag in reversed(open_tags))
+            where.setdefault(name, []).append(m.start())
+        elif where.get(name):
+            where[name].pop()
+    return "".join(f"</{n}>" for _, n in sorted(((at, n) for n, ats in where.items() for at in ats), reverse=True))
 
 
 def clip(text: str, limit: int = SAFE_LIMIT) -> str:
