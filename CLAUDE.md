@@ -8,7 +8,7 @@ General rules for every project (branches and PRs, worktrees, no twins, repos in
 
 ## Release
 
-No deploy. An annotated tag `vX.Y.Z` on `main` (`git tag -a`, never a lightweight one) runs `.github/workflows/release.yml`: it refuses a tag that is not on `main` or differs from `__version__`, attaches the wheel and the sdist with their `SHA256SUMS` to a GitHub Release and publishes the same files to PyPI as `morgunov-botkit`. SocialBot and DevOps_Bot pin `morgunov-botkit==X.Y.Z` in `requirements.in` and its hashes in `requirements.txt`: a published release is never rebuilt or replaced, a fix is a new version, and each bot takes it with a PR that bumps the pin (Dependabot opens it).
+No deploy. An annotated tag `vX.Y.Z` on `main` (`git tag -a`, never a lightweight one) runs `.github/workflows/release.yml`: it refuses a tag that is not on `main` or differs from `__version__`, attaches the wheel and the sdist with their `SHA256SUMS` to a GitHub Release and publishes the same files to PyPI as `morgunov-botkit`. SocialTracker and TofsDevOps pin `morgunov-botkit==X.Y.Z` in `requirements.in` and its hashes in `requirements.txt`: a published release is never rebuilt or replaced, a fix is a new version, and each bot takes it with a PR that bumps the pin (Dependabot opens it).
 
 ## Conventions
 
@@ -21,4 +21,4 @@ No deploy. An annotated tag `vX.Y.Z` on `main` (`git tag -a`, never a lightweigh
 
 ## Outside the repo
 
-Nothing is created outside the repository; keep that section of README.md true.
+README.md, «What it creates outside the repo», lists what exists outside the repository: the PyPI project `morgunov-botkit` with its trusted publisher, the GitHub environment `pypi` and the SonarQube Cloud project. Keep that section current whenever the project gains a key, a service or a hosted project.
