@@ -117,19 +117,30 @@ def clip(text: str, limit: int = SAFE_LIMIT) -> str:
     cut in half is dropped and tags left open are closed — otherwise
     Telegram rejects the whole message («can't parse entities»). The result,
     with the closing tags and the mark, is never longer than the limit
-    (unless the limit is shorter than the mark alone)."""
+    (unless the limit is shorter than the mark alone). Linear in the text,
+    however deep the tags: one pass notes what the closing tags cost after
+    each tag, and the longest cut that pays for them is taken from the end."""
     if len(text) <= limit:
         return text
     mark = "\n" + t(CLIPPED)
     room = max(limit - len(mark), 0)
-    cut = text[:room]
-    while True:
-        cut = _whole(cut).rstrip()
-        tail = _closers(cut)
-        over = len(cut) + len(tail) - room
-        if over <= 0 or not cut:
-            return cut + tail + mark
-        cut = cut[:max(len(cut) - over, 0)]
+    head = text[:room]
+    # The runs of text between whole tags: (start, end, length of the closing
+    # tags a cut inside the run needs), counted as _closers() writes them.
+    runs, start, need, open_tags = [], 0, 0, {}     # open_tags: a name → how many of it are open
+    for m in _TAG.finditer(head, 0, head.rfind(">") + 1):
+        runs.append((start, m.start(), need))
+        name, start = m.group(2).lower(), m.end()
+        step = 1 if not m.group(1) else -1 if open_tags.get(name) else 0   # a stray closing tag closes nothing
+        open_tags[name] = open_tags.get(name, 0) + step
+        need += step * (len(name) + 3)
+    runs.append((start, len(head), need))
+    # The last run that has room for its closing tags; run 0 needs none, so there
+    # is one. _whole() and rstrip() only shorten a cut within its run: neither
+    # goes back past a tag's «>», so the closing tags stay what was counted.
+    end = next(min(end, room - need) for start, end, need in reversed(runs) if min(end, room - need) >= start)
+    cut = _whole(head[:end]).rstrip()
+    return cut + _closers(cut) + mark
 
 
 def chunks(text: str, limit: int = SAFE_LIMIT) -> list[str]:

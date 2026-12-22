@@ -24,7 +24,7 @@ A library: it opens no connection, writes no file and sends nothing anywhere. `b
 A release goes to PyPI as `morgunov-botkit` (the name `botkit` is too close to an existing project there); the import stays `botkit`. A bot pins it like every other dependency, and its hashed lock, `pip-audit` and Dependabot treat it like one:
 
 ```text
-morgunov-botkit==0.3.1
+morgunov-botkit==0.4.0
 ```
 
 ```python
