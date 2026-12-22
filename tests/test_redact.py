@@ -98,3 +98,21 @@ def test_redact_takes_linear_time_on_text_anyone_can_send():
                  "authorization: " + "a " * 100_000, "'key':'" + "\\" * 100_000, "a" * 200_000):
         redact(text, ["aaaaaaaa"])
     assert time.perf_counter() - started < 2
+
+
+def test_a_query_as_it_stands_in_html_is_masked_too():
+    assert redact('<a href="https://x.io/?a=1&amp;api_key=abc123&amp;b=2">') == (
+        '<a href="https://x.io/?a=1&amp;api_key=<redacted>&amp;b=2">'
+    )
+    assert redact("https://x.io/?a=1&#38;token=abc123") == "https://x.io/?a=1&#38;token=<redacted>"
+
+
+def test_a_line_that_does_not_format_is_still_masked(capsys):
+    fmt = RedactingFormatter("%(message)s", lambda: ["s3cret-value-123"])
+    record = logging.LogRecord("t", logging.WARNING, __file__, 1, "sent %d to %s", ("x", "s3cret-value-123"), None)
+    out = fmt.format(record)
+    assert "s3cret-value-123" not in out and "<secret>" in out and "did not format" in out
+    handler = logging.StreamHandler()
+    handler.setFormatter(fmt)
+    handler.handle(record)
+    assert "s3cret-value-123" not in capsys.readouterr().err

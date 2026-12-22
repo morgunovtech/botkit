@@ -21,8 +21,9 @@ _PATTERNS = (
     # A bare bot token, whatever stands before its digits: «bot123…», «id_123…».
     (re.compile(r"(?<!\d)\d{6,12}:[A-Za-z0-9_-]{30,}"), "<token>"),
     # Any query or fragment parameter whose name ENDS in a secret word: key,
-    # api_key, access_key, auth_token, x_api_key, signature, password…
-    (re.compile(r"([?&#][a-z0-9_-]*(?:key|token|secret|password|sig|signature|auth)=)"
+    # api_key, access_key, auth_token, x_api_key, signature, password… The «;»
+    # is the end of «&amp;» and «&#38;»: a URL as it stands in HTML.
+    (re.compile(r"([?&#;][a-z0-9_-]*(?:key|token|secret|password|sig|signature|auth)=)"
                 r"[^&\s'\"]+", re.I), "<redacted>"),
     # Such a name as a key of a dict or of JSON ({'li_at': '…'}, "api_key": "…")
     # and an Authorization entry: the value up to the quote that opened it —
@@ -85,4 +86,11 @@ class RedactingFormatter(logging.Formatter):
             values = list(self._values())
         except Exception:            # a log line must never fail because of the mask
             values = []
-        return redact(super().format(record), values)
+        try:
+            line = super().format(record)
+        except Exception as e:
+            # A message that does not fit its arguments («%d» for a string). Raised,
+            # it would reach logging's handleError, which prints the raw message and
+            # arguments to stderr, past this mask: they are printed here, masked.
+            line = f"{record.levelname} {record.name}: a log line did not format ({e!r}): {record.msg!r} % {record.args!r}"
+        return redact(line, values)

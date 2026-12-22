@@ -94,3 +94,10 @@ def test_the_clip_mark_is_in_the_chat_language():
         assert clip("z" * 5000).endswith("\n… (clipped)")
     finally:
         i18n.set_language("ru")
+
+
+def test_clip_keeps_the_longest_cut_however_deep_the_tags():
+    text = "<b>x" * 20_000
+    body = clip(text, 40_000).removesuffix("\n" + CLIPPED)
+    assert len(body) > 39_900 and body.count("<b>") == body.count("</b>")
+    assert clip("xx<i>" * 50, 120) == "xx<i>" * 11 + "xx" + "</i>" * 11 + "\n" + CLIPPED
