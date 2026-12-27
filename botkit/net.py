@@ -1,7 +1,10 @@
 """Where a bot may connect when the address came from someone else: a link in
-a profile, a page's links, a redirect. Only to the public internet — never to
-the bot's own server, its network or a cloud's metadata address. What the
-owner may point inside (`trusts`) and the HTTP library stay with each bot."""
+a profile, a page's links, a redirect. Only to addresses of the public
+internet: loopback, private networks and link-local ones, a cloud's
+169.254.169.254 among them, are refused. An address is judged by its range
+alone: the server's own public address, and a neighbour's, are public here —
+what listens on them is the firewall's to close. What the owner may point
+inside (`trusts`) and the HTTP library stay with each bot."""
 
 from __future__ import annotations
 
@@ -54,7 +57,10 @@ class PublicOnly:
     that answers differently a moment after a check gets nowhere; of a mixed
     answer only the public addresses are left. The hook is aiohttp's internal
     `_resolve_host`, called for IP literals and names alike: each bot pins
-    aiohttp and has a test that fails when an upgrade stops calling it."""
+    aiohttp and has a test that fails when an upgrade stops calling it.
+
+    Not for a session with a proxy (`proxy=`, `trust_env=True`): there the
+    connection goes to the proxy, and the address behind it is never seen."""
 
     refusal = "not a public address"     # the error's text, in the bot's language
 
