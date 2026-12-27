@@ -2,7 +2,7 @@
 
 The internal library of two bots — [SocialTracker](https://github.com/morgunovtech/social-tracker-bot) and [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot): the parts both had twice, written once. It is public — on GitHub and on PyPI as [`morgunov-botkit`](https://pypi.org/project/morgunov-botkit/) — only so that the bots can install it. No support and no promise of stability: it changes whenever the bots need it to, issues are closed, and nothing here is offered for use elsewhere.
 
-**License:** [MIT](LICENSE) · plain Python 3.12+, no dependencies, no Telegram library inside — each bot keeps its own
+**License:** [MIT](LICENSE) · plain Python 3.12.4+, no dependencies, no Telegram library inside — each bot keeps its own
 
 ## What it does
 

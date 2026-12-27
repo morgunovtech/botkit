@@ -7,7 +7,7 @@ name = "morgunov-botkit"
 dynamic = ["version"]
 description = "What morgunov.tech's self-hosted Telegram bots share: interface language, secret masking in logs, safe text for Telegram HTML, notification priorities, Dependabot PR parsing, connections only to public addresses, a ceiling on lines of code"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12.4"   # ipaddress before it calls 192.0.0.8 and 64:ff9b:1::/48 public (botkit.net)
 license = "MIT"
 dependencies = []
 
