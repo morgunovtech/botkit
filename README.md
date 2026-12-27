@@ -2,7 +2,7 @@
 
 The internal library of two bots — [SocialTracker](https://github.com/morgunovtech/social-tracker-bot) and [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot): the parts both had twice, written once. It is public — on GitHub and on PyPI as [`morgunov-botkit`](https://pypi.org/project/morgunov-botkit/) — only so that the bots can install it. No support and no promise of stability: it changes whenever the bots need it to, issues are closed, and nothing here is offered for use elsewhere.
 
-**License:** [MIT](LICENSE) · plain Python 3.12+, no dependencies, no Telegram library inside — each bot keeps its own
+**License:** [MIT](LICENSE) · plain Python 3.12.4+, no dependencies, no Telegram library inside — each bot keeps its own
 
 ## What it does
 
@@ -13,18 +13,19 @@ The internal library of two bots — [SocialTracker](https://github.com/morgunov
 | `botkit.text` | Someone else's text in a Telegram HTML message: `clean` drops invisible direction and control characters (the joiner stays inside an emoji), `esc` / `esc_attr` / `one_line` escape, `defang` keeps a quoted link readable but not clickable — a Latin domain and the Cyrillic zones Telegram links (`.рф`, `.москва`…); `clip` cuts without breaking the HTML and never past the limit, `chunks` splits without losing text and not inside a tag or an entity (one longer than the limit aside); `err_text` names an exception whose text is empty. |
 | `botkit.notify` | When a notification goes out: the three priorities (`CRITICAL` rings, `NORMAL` waits through quiet hours and a mute, `DIGEST` waits only for a mute) and `held()`, the one rule; quiet hours and mute durations parsed from the chat as people type them (`23–8`, `2ч`, `30 мин`). Storage and sending stay with each bot. |
 | `botkit.deps` | Dependabot pull requests: what a PR bumps (a group PR is read from its text), whether the major version moves, a new build of the same base image, and whether GitHub's Dependabot app opened it. Linear time on hostile titles. |
+| `botkit.net` | Where a bot may connect when the address came from someone else: `is_public_ip` / `is_public` tell an address of the public internet from loopback, private and link-local ones, a cloud's `169.254.169.254` among them (an IPv4 address wrapped into IPv6 included); it judges the range alone, so the server's own public address counts as public; `PublicOnly`, mixed into a bot's aiohttp connector, judges the very addresses a connection is about to use (not behind a proxy: there it sees only the proxy); `refused_private` tells its refusal from a network error. aiohttp itself, and what the owner may point inside, stay with each bot. |
 | `botkit.loc` | A ceiling on logical lines of code (`python -m botkit.loc --check`): blank lines, comments and docstrings are free, the ceiling per group lives in the project's `pyproject.toml` and only goes down; a path that does not exist is an error. Today only botkit's own CI runs it; both bots have dropped it (TofsDevOps in 3.20.0, SocialTracker in 1.31.0). |
 
 ## Privacy
 
-A library: it opens no connection, writes no file and sends nothing anywhere. `botkit.redact` only removes text from log lines.
+A library: it opens no connection of its own, writes no file and sends nothing anywhere. `botkit.redact` only removes text from log lines.
 
 ## Use
 
 A release goes to PyPI as `morgunov-botkit` (the name `botkit` is too close to an existing project there); the import stays `botkit`. A bot pins it like every other dependency, and its hashed lock, `pip-audit` and Dependabot treat it like one:
 
 ```text
-morgunov-botkit==0.4.0
+morgunov-botkit==0.5.0
 ```
 
 ```python
