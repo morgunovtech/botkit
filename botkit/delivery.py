@@ -56,6 +56,7 @@ DIGEST_BUTTONS = 8       # «ℹ️ N» under one digest message: two rows of fo
 OUTBOX_DROPPED = "outbox_dropped"     # how many letters did not fit and were not said yet
 QUIET_DROPPED = "pending_dropped"
 REFUSED_KEY = "refused_letters"       # {"day": told on, "n": refused since}
+SERVICE = "service"       # Letter.extra: a note about the delivery itself, no reason for another
 OPENED_KEY = "alert_msg:"             # <key> → the newest delivered message whose end is still to come
 
 NO_BUTTONS = "(кнопки под сообщением Telegram не принял — отправил без них)"
@@ -164,6 +165,15 @@ class Letter:
         elif data:
             values["extra"] = data
         return cls(text, **values)
+
+    @property
+    def shown(self) -> str:
+        """The words in the chat: the short form once the whole is behind its button."""
+        return self.short if self.short and self.more else self.text
+
+    @property
+    def counted(self) -> bool:
+        return self.counts and self.priority is not Priority.DIGEST
 
     @property
     def asking(self) -> bool:
@@ -303,6 +313,11 @@ class Page:
     opened: list[tuple[int, Letter]] = field(default_factory=list)      # (N, the letter «ℹ️ N» opens)
 
 
+def _instant(at: datetime) -> str:
+    """One zone, so that the later moment is the greater string."""
+    return at.astimezone(UTC).isoformat(timespec="microseconds")
+
+
 def _units(text: str) -> int:
     """Telegram counts in UTF-16: an emoji is two."""
     return len(text) + sum(ord(c) > 0xFFFF for c in text)
@@ -331,7 +346,7 @@ def pages(lines: list[tuple[Letter, str, bool]], head: str, limit: int = SAFE_LI
     return out if out[0].letters else []
 
 
-def _cut(text: str, html: bool, limit: int = SAFE_LIMIT) -> str:
+def _cut(text: str, html: bool, limit: int = TG_MESSAGE_LIMIT) -> str:
     """The longest beginning that fits the limit, in Telegram's units."""
     if _units(text) <= limit:
         return text
@@ -364,9 +379,10 @@ class Courier:
         self._quiet_done: set[int] = set()
         self._maybe: dict[int, datetime] = {}    # not confirmed, and the database refused the mark
         self._unsaid: dict[str, int] = {}        # dropped, and the database refused the count
+        self._told: dict[str, int] = {}          # said, and the database refused to write it off
         self._refusal_told = ""                  # the day of the last notice, should the database refuse it
         self._flushing: set[str] = set()
-        self._counters = asyncio.Lock()
+        self._counters, self._openings = asyncio.Lock(), asyncio.Lock()
 
     async def send(self, letter: Letter, *, photo: bytes | None = None, closes: str | None = None,
                    asked: bool = False, loud: bool | None = None) -> Outcome:
@@ -384,7 +400,7 @@ class Courier:
         if closes and await self._written(closes, letter, loud):
             return Outcome(State.WRITTEN)
         if letter.opens:
-            await self._remember(letter.opens, None)
+            await self._forget_opening(letter.opens, letter.at)
             if loud:
                 letter = replace(letter, opens=None)
         if await self._waits(letter):
@@ -433,8 +449,9 @@ class Courier:
     async def _whole(self, letter: Letter) -> Letter:
         """With the time it happened above — unless a full-length text has no room for it."""
         stamp = f"🕒 {await self.desk.stamp(letter.at)}\n" if letter.at else ""
-        room = len(stamp) + len(letter.text) <= SAFE_LIMIT
-        return replace(letter, text=stamp + letter.text if room else letter.text, short=None, at=None)
+        room = _units(stamp + letter.text) <= TG_MESSAGE_LIMIT
+        return replace(letter, text=stamp + letter.text if room else letter.text, short=None, at=None,
+                       more=None if letter.short else letter.more)
 
     async def _shorten(self, letter: Letter) -> Letter:
         """A letter that does not ring goes out short; the whole when the
@@ -447,32 +464,34 @@ class Courier:
         except StoreRefused as e:
             self.desk.store_failed(e)
             return replace(letter, short=None)
-        return replace(letter, text=letter.short, short=None, more=f"more:{row}:{details_tag(full)}")
+        return replace(letter, more=f"more:{row}:{details_tag(full)}")
 
-    async def _noted(self, letter: Letter, late: bool) -> str:
+    async def _note(self, letter: Letter, late: bool) -> str:
         if letter.maybe:
             note = t(REPEAT).format(time=await self.desk.stamp(letter.maybe))
         elif late and letter.at:
             note = t(LATE).format(time=await self.desk.stamp(letter.at))
         else:
-            return letter.text
-        return f"{note}\n\n{letter.text}"
+            return ""
+        return f"{note}\n\n"
 
-    async def _post(self, letter: Letter, *, photo: bytes | None = None, late: bool = False) -> Answer:
+    async def _post(self, letter: Letter, *, photo: bytes | None = None, late: bool = False,
+                    bare: bool = True) -> Answer:
         """The first form Telegram takes: as it is, then without the markup it
-        cannot parse, then without the buttons it cannot take."""
-        text, buttons = await self._noted(letter, late), await self.desk.dress(letter)
-        limit = SAFE_LIMIT if text is letter.text else TG_MESSAGE_LIMIT      # a note takes the spare hundred
+        cannot parse, then — bare — without the buttons it cannot take: the
+        whole text, for «ℹ️ Подробнее» goes with them."""
+        head, buttons = await self._note(letter, late), await self.desk.dress(letter)
+        text = head + letter.shown
         silent = letter.priority is not Priority.CRITICAL
-        bare = plain(text, letter.html)
-        forms = [(_cut(text, letter.html, limit), buttons, letter.html)]
+        forms = [(_cut(text, letter.html), buttons, letter.html)]
         if letter.html:
-            forms.append((_cut(bare, False, limit), buttons, False))
-        if buttons:
+            forms.append((_cut(plain(text), False), buttons, False))
+        if buttons and bare:
             note = "\n" + t(NO_BUTTONS)
-            forms.append((_cut(bare, False, limit - _units(note)) + note, None, False))
+            forms.append((_cut(plain(head + letter.text, letter.html), False, TG_MESSAGE_LIMIT - _units(note)) + note,
+                          None, False))
         answer = Answer(Got.REFUSED)
-        if photo is not None and len(bare) <= TG_CAPTION_LIMIT:
+        if photo is not None and _units(plain(text, letter.html, links=False)) <= TG_CAPTION_LIMIT:
             answer = await self._call(lambda: self.transport.photo(
                 photo, text, buttons=buttons, html=letter.html, silent=silent))
         if answer.got in (Got.REFUSED, Got.GONE):       # GONE to a picture: the chat may take text all the same
@@ -500,9 +519,9 @@ class Courier:
 
     async def _delivered(self, letter: Letter, answer: Answer) -> None:
         if letter.opens and answer.message_id:
-            await self._remember(letter.opens, {"id": answer.message_id, "text": letter.text, "html": letter.html,
-                                                 "at": (letter.at or self._now()).isoformat()})
-        if self.noise and letter.counts and letter.priority is not Priority.DIGEST:
+            await self._remember(letter.opens, {"id": answer.message_id, "text": letter.shown, "html": letter.html,
+                                                 "at": _instant(letter.at or self._now())})
+        if self.noise and letter.counted:
             try:
                 await self.noise.said(answer.message_id, letter.kinds, letter.asking)
             except StoreRefused as e:       # a count is no reason to lose anything
@@ -512,6 +531,8 @@ class Courier:
         """Dropped for good: the owner hears what it was about, at most once a
         day, with the number of those dropped since the last notice."""
         logger.error("Telegram will never take this message — dropped: %s", headline(letter)[:60])
+        if letter.extra.get(SERVICE):
+            return
         today = f"{self._now():%Y-%m-%d}"
         try:
             async with self._counters:
@@ -530,12 +551,15 @@ class Courier:
             text = t(REFUSED).format(headline=headline(letter)[:100])
             text = f"{text} {t(REFUSED_BEFORE).format(n=before)}" if before else text
             if not await self._say(text):
-                await self._keep(Letter(text, html=False, counts=False))
+                await self._keep(self._service(text))
+
+    def _service(self, text: str) -> Letter:
+        return Letter(text, html=False, counts=False, at=self._now(), extra={SERVICE: True})
 
     async def _say(self, text: str) -> bool:
         """A note about the delivery itself: plain, silent, not counted, and
         not a reason for another note. True once it is taken care of."""
-        note = Letter(text, html=False, counts=False, at=self._now())
+        note = self._service(text)
         if await self._waits(note):
             return True
         answer = await self._post(note)
@@ -545,31 +569,36 @@ class Courier:
 
     # ── the end of a trouble is written into the message about it ──
 
-    async def _remember(self, key: str, message: dict | None) -> None:
-        """None: it rang, or waits in a queue — its end is a message of its own,
-        and the message of an earlier trouble under this key stays as it is.
-        One that comes late does not take the place of a newer one."""
+    async def _remember(self, key: str, message: dict) -> None:
+        """One that comes late does not take the place of a newer one."""
         try:
-            known = json.loads(await self.store.get(OPENED_KEY + key) or "{}")
-            if message and known.get("at", "") > message["at"]:
-                return
-            if message or known:
-                await self.store.set(OPENED_KEY + key, json.dumps(message, ensure_ascii=False) if message else None)
+            async with self._openings:
+                known = json.loads(await self.store.get(OPENED_KEY + key) or "{}")
+                if known.get("at", "") <= message["at"]:
+                    await self.store.set(OPENED_KEY + key, json.dumps(message, ensure_ascii=False))
         except StoreRefused as e:
             logger.warning("Could not remember the message about %s: %s", key, e)
 
-    async def _written(self, key: str, letter: Letter, loud: bool) -> bool:
+    async def _forget_opening(self, key: str, at: datetime) -> str | None:
+        """The message under this key is not to be written into any more; what
+        was known of it. While an older one still waits for Telegram, the time
+        stays: coming late, that one must not be taken for the latest."""
         try:
-            raw = await self.store.get(OPENED_KEY + key)
-            if not raw:
-                return False
-            await self.store.set(OPENED_KEY + key, None)
+            async with self._openings:
+                known = await self.store.get(OPENED_KEY + key)
+                if any(x.opens == key for x in (*self._memory, *await self.store.outbox_peek())):
+                    await self.store.set(OPENED_KEY + key, json.dumps({"id": None, "text": "", "at": _instant(at)}))
+                elif known:
+                    await self.store.set(OPENED_KEY + key, None)
+                return known
         except StoreRefused as e:
-            logger.warning("Could not read the message about %s: %s", key, e)
+            logger.warning("Could not settle the message about %s: %s", key, e)
+            return None
+
+    async def _written(self, key: str, letter: Letter, loud: bool) -> bool:
+        was = json.loads(await self._forget_opening(key, letter.at or self._now()) or "{}")
+        if loud or not was.get("id"):
             return False
-        if loud:
-            return False
-        was = json.loads(raw)
         html = letter.html or was.get("html", True)
         now, before = (text if is_html or not html else esc(text) for text, is_html in (
             (letter.text, letter.html), (was["text"], was.get("html", True))))
@@ -615,25 +644,30 @@ class Courier:
     async def _bump(self, key: str, n: int = 0) -> None:
         """n more were dropped, and those the database did not take before."""
         n += self._unsaid.pop(key, 0)
-        if not n:
+        if n:
+            logger.warning("A queue is full: %d message(s) dropped (%s)", n, key)
+        elif key not in self._told:
             return
-        logger.warning("A queue is full: %d message(s) dropped (%s)", n, key)
         try:
             async with self._counters:
-                await self.store.set(key, str(await self._count(key) + n))
+                await self._set_count(key, await self._count(key) + n)
         except StoreRefused as e:
             self._unsaid[key] = self._unsaid.get(key, 0) + n
             self.desk.store_failed(e)
 
     async def _count(self, key: str) -> int:
         raw = await self.store.get(key) or ""
-        return int(raw) if raw.isdigit() else 0
+        return max(0, (int(raw) if raw.isdigit() else 0) - self._told.get(key, 0))
+
+    async def _set_count(self, key: str, n: int) -> None:
+        await self.store.set(key, str(n) if n > 0 else None)
+        self._told.pop(key, None)
 
     async def _less(self, key: str, n: int) -> None:
         """n of the dropped were said; those dropped meanwhile stay."""
         async with self._counters:
-            left = await self._count(key) - n
-            await self.store.set(key, str(left) if left > 0 else None)
+            self._told[key] = self._told.get(key, 0) + n       # before the write: a refused one must not repeat it
+            await self._set_count(key, await self._count(key))
 
     async def flush_outbox(self) -> None:
         """Every minute: what Telegram did not take, oldest first, about one a
@@ -703,8 +737,7 @@ class Courier:
         then the letters that come apart. How many letters were delivered. A
         row leaves the queue only once its page is in the chat; a second call
         while one runs does nothing."""
-        if not self.desk.ready() or not self.desk.store_ok() or "quiet" in self._flushing \
-                or await self.desk.holds(Priority.NORMAL):
+        if not self.desk.ready() or not self.desk.store_ok() or "quiet" in self._flushing:
             return 0
         self._flushing.add("quiet")
         try:
@@ -720,7 +753,8 @@ class Courier:
         done = [x for x in waiting if x.id in self._quiet_done]
         if done:
             await self._finish(done, {x.id for x in done})
-        waiting = [x for x in waiting if x.id not in {y.id for y in done}]
+        held = {p for p in {x.priority for x in waiting} if await self.desk.holds(p)}
+        waiting = [x for x in waiting if x.id not in {y.id for y in done} and x.priority not in held]
         if not waiting:
             return 0
         lines = [(x, await self.desk.stamp(x.at) if x.at else "", self._more(x))
@@ -730,18 +764,19 @@ class Courier:
         if dropped:
             head += "\n" + t(DIGEST_DROPPED).format(n=dropped, max=QUIET_MAX, messages=plural(dropped, *PLURALS[0]))
         for page in pages(lines, head):
-            got = await self._turn_in(await self._digest(page), page.letters, {x.id for _, x in page.opened})
+            got, n = await self._turn_in(await self._digest(page), page.letters, {x.id for _, x in page.opened})
+            delivered += n
             if got is None:
                 return delivered
-            delivered += len(page.letters)
             if dropped and got is not Got.REFUSED:      # refused: its head was not read, the next digest says it
                 await self._less(QUIET_DROPPED, dropped)
             dropped = 0
         for letter in waiting:
             if self.desk.apart(letter):
-                if await self._turn_in(await self._whole(letter), [letter], set()) is None:
+                got, n = await self._turn_in(await self._whole(letter), [letter], set())
+                delivered += n
+                if got is None:
                     return delivered
-                delivered += 1
         return delivered
 
     def _more(self, letter: Letter) -> bool:
@@ -754,23 +789,24 @@ class Courier:
         numbers = [{"text": f"ℹ️ {n}", "callback_data": await self.store.shelve(x)} for n, x in page.opened]
         rows = [numbers[i:i + 4] for i in range(0, len(numbers), 4)]
         rows += _rows(await self.desk.under_digest(page.letters))
+        counted = [x for x in page.letters if x.counted]
         return Letter(page.text, buttons=json.dumps({"inline_keyboard": rows}, ensure_ascii=False) if rows else None,
-                      html=False, preview=False, keep=any(x.keep for x in page.letters), asks=any(x.asking for x in page.letters if x.counts),
-                      kinds=tuple(dict.fromkeys(k for x in page.letters if x.counts for k in x.kinds)),
-                      counts=any(x.counts for x in page.letters))
+                      html=False, preview=False, keep=any(x.keep for x in page.letters), asks=any(x.asking for x in counted),
+                      kinds=tuple(dict.fromkeys(k for x in counted for k in x.kinds)), counts=bool(counted))
 
-    async def _turn_in(self, letter: Letter, letters: list[Letter], opened: set[int]) -> Got | None:
+    async def _turn_in(self, letter: Letter, letters: list[Letter], opened: set[int]) -> tuple[Got | None, int]:
         """One message of the digest; its rows leave the queue unless Telegram
-        is away (None). Not confirmed: the message itself moves to the outbox and
-        comes again marked as a repeat."""
-        answer = await self._post(letter)
+        is away (None), and how many did. Not confirmed: the message itself
+        moves to the outbox and comes again marked as a repeat."""
+        page = letter.id is None
+        answer = await self._post(letter, bare=not (page and opened))    # headlines with no «ℹ️ N» hide the rest
         if answer.got in (Got.LATER, Got.GONE):
-            return None
-        if answer.got is Got.REFUSED and letter.id is None:      # a page of the digest: its letters one by one
-            for x in letters:
-                if await self._turn_in(await self._whole(x), [x], {x.id} & opened) is None:
-                    return None
-            return answer.got
+            return None, 0
+        if answer.got is Got.REFUSED and page:      # its letters one by one
+            for n, x in enumerate(letters):
+                if (await self._turn_in(await self._whole(x), [x], {x.id} & opened))[0] is None:
+                    return None, n
+            return answer.got, len(letters)
         self._quiet_done.update(x.id for x in letters)       # before the delete, as in the outbox
         if answer.got is Got.MAYBE:
             await self._keep(replace(letter, maybe=self._now()))
@@ -779,7 +815,7 @@ class Courier:
         else:
             await self._delivered(replace(letter, opens=None), answer)
         await self._finish(letters, opened)
-        return answer.got
+        return answer.got, len(letters)
 
     async def _finish(self, letters: list[Letter], opened: set[int]) -> None:
         await self.store.quiet_done(letters, opened)

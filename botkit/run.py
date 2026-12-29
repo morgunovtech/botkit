@@ -22,11 +22,14 @@ def log_level() -> int:
 
 def setup_logging(values: Callable[[], Iterable[str]], quiet: Iterable[str] = ()) -> None:
     """One masked log. values: the secrets the bot knows at the moment a line
-    is written; quiet: loggers whose INFO is noise. A handler that is there
-    already goes: it would write the same lines unmasked."""
+    is written; quiet: loggers whose INFO is noise. A root handler that is
+    there already goes, one on a named logger masks from now on."""
     handler = logging.StreamHandler()
     handler.setFormatter(RedactingFormatter(LOG_FORMAT, values))
     logging.basicConfig(level=log_level(), handlers=[handler], force=True)
+    for named in logging.root.manager.loggerDict.values():
+        for other in getattr(named, "handlers", ()):
+            other.setFormatter(handler.formatter)
     for name in quiet:
         logging.getLogger(name).setLevel(max(logging.WARNING, log_level()))
 

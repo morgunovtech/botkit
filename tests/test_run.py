@@ -25,6 +25,17 @@ def test_the_log_is_masked(monkeypatch, capsys):
     assert "password is" in err and "hunter2" not in err and "noise" not in err
 
 
+def test_a_handler_of_a_named_logger_is_masked_too(monkeypatch, capsys):
+    root, named = logging.getLogger(), logging.getLogger("library")
+    monkeypatch.setattr(root, "handlers", [])
+    monkeypatch.setattr(root, "level", root.level)
+    monkeypatch.setattr(named, "handlers", [logging.StreamHandler()])
+    run.setup_logging(lambda: ["hunter2-long"])
+    named.warning("password is hunter2-long")
+    err = capsys.readouterr().err
+    assert err.count("password is") == 2 and "hunter2" not in err
+
+
 def test_quiet_loggers_are_not_louder_than_the_rest(monkeypatch):
     root = logging.getLogger()
     monkeypatch.setattr(root, "handlers", [])
@@ -73,7 +84,8 @@ def test_osv():
     assert osv.found(versions, {"results": [{}, {"vulns": [{"id": "Z"}, {"id": "A"}]}]}) == {"b": ["A", "Z"]}
     assert osv.found(versions, {"results": [{}, {}]}) == {}
     for unknown in (None, [], {}, {"results": [{}]}, {"results": [{}, None]},
-                    {"results": [{}, {"vulns": [{"id": "A"}], "next_page_token": "x"}]}):
+                    {"results": [{}, {"vulns": [{"id": "A"}], "next_page_token": "x"}]},
+                    {"results": [{}, {"vulns": [{}]}]}, {"results": [{}, {"vulns": [None]}]}):
         assert osv.found(versions, unknown) is None, "could not check is not «none found»"
     names = osv.installed_versions()
     assert "pytest" in names and "pydantic-core" in names and "pip" not in names

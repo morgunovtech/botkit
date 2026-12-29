@@ -27,7 +27,7 @@ class Lately:
     said: int
     asked: int                 # of them asking for something
     reacted: int               # of them answered by a press
-    since: date | None         # the first counted day, when the counting began inside the period
+    since: date | None         # the first counted day, when it is inside the period
 
 
 class Noise:
@@ -72,14 +72,14 @@ class Noise:
     async def lately(self, days: int) -> Lately:
         """The last `days` days, today included."""
         rows, since, first = await self._rows(days)
-        began = date.fromisoformat(since) if since and since > first.isoformat() else None
+        began = date.fromisoformat(since) if since and since >= first.isoformat() else None
         return Lately(len(rows), sum(r[2] for r in rows), sum(bool(r[3]) for r in rows), began)
 
     async def by_kind(self, days: int) -> dict[str, tuple[int, int]]:
         """{kind: (messages with it, of them answered about it)}."""
         out: dict[str, tuple[int, int]] = {}
         for _, kinds, _, answered in (await self._rows(days))[0]:
-            for kind in kinds:
+            for kind in set(kinds):
                 said, reacted = out.get(kind, (0, 0))
                 out[kind] = (said + 1, reacted + (kind in answered))
         return out

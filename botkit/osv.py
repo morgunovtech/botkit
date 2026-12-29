@@ -42,6 +42,9 @@ def found(versions: dict[str, str], answer: object) -> dict[str, list[str]] | No
     if not isinstance(results, list) or len(results) != len(versions) \
             or any(not isinstance(result, dict) or result.get("next_page_token") for result in results):
         return None
-    ids = {name: sorted(v["id"] for v in result.get("vulns") or [] if v.get("id"))
-           for name, result in zip(versions, results, strict=True)}
+    try:
+        ids = {name: sorted(v["id"] for v in result.get("vulns") or [])
+               for name, result in zip(versions, results, strict=True)}
+    except (KeyError, TypeError):
+        return None
     return {name: known for name, known in ids.items() if known}

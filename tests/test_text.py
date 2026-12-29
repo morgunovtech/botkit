@@ -122,11 +122,13 @@ def test_plain():
     assert plain('<a href="https://x.y/?a=1&amp;b">тут</a>') == "тут (https://x.y/?a=1&b)"
     assert plain('<a href="https://x.y">https://x.y</a>') == "https://x.y"
     assert plain('<a href="https://x.y">тут</a>', links=False) == "тут"
+    assert plain("<a href='https://x.y'>тут</a>") == plain('<a href = "https://x.y">тут</a>') == "тут (https://x.y)"
     assert plain("a < b <b>", False) == "a < b <b>" and plain("a < b") == "a < b"
 
 
 def test_plain_is_linear():
-    for hostile in ("<a" * 100_000, "<a>" * 100_000, '<a href="' * 100_000 + ">", "<" * 200_000, "&#" * 100_000):
+    for hostile in ("<a" * 100_000, "<a>" * 100_000, '<a href="' * 100_000 + ">", "<" * 200_000, "&#" * 100_000,
+                    "<a " + "href='" * 100_001 + ">", "<a" + " href" * 100_000 + ">"):
         started = time.perf_counter()
         plain(hostile)
         assert time.perf_counter() - started < 2

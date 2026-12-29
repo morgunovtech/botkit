@@ -45,6 +45,7 @@ _DOMAINISH = re.compile(r"[\w-]\.(?:[a-z]{2,}+|бг|бел|дети|ею|кат�
                         r"|укр|қаз)(?!\w)|www\.|https?://", re.IGNORECASE)
 _SCHEME = re.compile(r"http(?=s?://)", re.IGNORECASE)
 _TAG = re.compile(r"<(/?)([a-zA-Z][\w-]*+)[^>]*+>")
+_HREF = re.compile(r"""\bhref\s*=\s*(["'])(.*?)\1""", re.I | re.S)
 _HALF_ENTITY = re.compile(r"&#?\w*\Z")
 
 
@@ -104,7 +105,8 @@ def plain(text: str, is_html: bool = True, links: bool = True) -> str:
         if m.group(2).lower() != "a":
             continue
         if not m.group(1):
-            url, words = m.group(0).partition('href="')[2].partition('"')[0], len(out)
+            href = _HREF.search(m.group(0))
+            url, words = href.group(2) if href else "", len(out)
         elif url:
             if links and "".join(out[words:]) != url:
                 out.append(f" ({url})")

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "morgunov-botkit"
 dynamic = ["version"]
-description = "What morgunov.tech's self-hosted Telegram bots share: interface language, secret masking in logs, safe text for Telegram HTML, notification priorities, delivery that loses no message, database migrations, Dependabot PR parsing, connections only to public addresses, a ceiling on lines of code"
+description = "What morgunov.tech's self-hosted Telegram bots share: interface language, secret masking in logs, safe text for Telegram HTML, notification priorities, message retries and quiet-hour digests, database migrations, Dependabot PR parsing, connections only to public addresses, a ceiling on lines of code"
 readme = "README.md"
 requires-python = ">=3.12.4"   # ipaddress before it calls 192.0.0.8 and 64:ff9b:1::/48 public (botkit.net)
 license = "MIT"
@@ -45,5 +45,5 @@ code = ["botkit"]
 tests = ["tests"]
 
 [tool.loc.budget]
-code = 1390
-tests = 1085
+code = 1425
+tests = 1175

@@ -76,6 +76,15 @@ def test_two_builds_start_together(tmp_path):
     assert ran == [], "the other build is newer: this one does not go on with its database"
 
 
+def test_statements_end_where_they_end():
+    async def go():
+        async with aiosqlite.connect(":memory:") as db:
+            await schema.script(db, "CREATE TABLE a (x DEFAULT 'a;b'); CREATE TABLE b (y); -- why; and so\n"
+                                    "CREATE TRIGGER t AFTER INSERT ON a BEGIN DELETE FROM b; DELETE FROM a; END;\n/* end */")
+            return [r[0] for r in await (await db.execute("SELECT name FROM sqlite_master ORDER BY name")).fetchall()]
+    assert asyncio.run(go()) == ["a", "b", "t"]
+
+
 def test_half_a_statement_is_an_error():
     with pytest.raises(ValueError, match="incomplete"):
         asyncio.run(schema.script(None, "CREATE TABLE a (x)"))

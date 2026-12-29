@@ -3,7 +3,7 @@
 import asyncio
 import json
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
@@ -199,6 +199,15 @@ def test_a_refused_notice_does_not_breed_notices():
     assert len(w.tg.requests) == 5 and w.chat == []
 
 
+def test_nor_does_one_that_waited():
+    w = World(*[Got.REFUSED] * 3, Got.LATER)
+    w.send(Letter("a"))
+    w.time += timedelta(days=1)
+    w.tg.answers = [Answer(Got.REFUSED)] * 3
+    w.flush()
+    assert w.chat == [] and w.store.outbox == []
+
+
 def test_a_notice_telegram_did_not_take_waits_too():
     w = World(Got.REFUSED, Got.REFUSED, Got.REFUSED, Got.LATER)
     w.send(Letter("a"))
@@ -231,6 +240,16 @@ def test_a_note_does_not_cut_the_end_of_a_long_text():
     assert 3990 <= units(w.chat[0]) <= 4096, "an emoji counts as two, and no more than needed is cut"
     w.send(Letter("<b>важное</b> " + "🔴" * 5000))
     assert 3900 <= units(w.chat[1]) <= 4096 and w.chat[1].startswith("<b>важное</b> 🔴🔴")
+
+
+def test_what_fits_telegram_is_not_cut():
+    w = World()
+    text = "🔴" * 40 + "я" * 3935 + "конец"             # 3980 characters, 4020 of Telegram's units
+    w.send(Letter(text, html=False))
+    assert w.chat == [text]
+    night(w, Letter("🟠 a\n" + "🔴" * 2045 + "z", html=False))
+    w.flush()
+    assert asyncio.run(w.courier.open(w.store.shown[1])) and w.chat[-1].endswith("🔴z"), "no room: without the time"
 
 
 def units(text: str) -> int:
@@ -359,6 +378,20 @@ def test_a_refused_delete_does_not_repeat_a_message():
 
 # ── a queue is full ──
 
+def test_what_was_said_is_not_said_again_when_the_store_refuses_the_count():
+    w = World()
+    w.store.values[delivery.OUTBOX_DROPPED] = "3"
+    w.store.broken = {"set"}
+    w.flush()
+    w.flush()
+    w.store.broken = False
+    w.flush()
+    assert len(w.chat) == 1
+    w.store.values[delivery.OUTBOX_DROPPED] = "2"
+    w.flush()
+    assert len(w.chat) == 2 and " 2 " in w.chat[1]
+
+
 def test_what_did_not_fit_is_said_with_a_number():
     w = World(*[Got.LATER] * (delivery.OUTBOX_MAX + 3))
     for n in range(delivery.OUTBOX_MAX + 3):
@@ -439,7 +472,7 @@ def test_the_digest_is_headlines_important_first():
 
 def test_a_line_opens_without_a_ring_and_a_full_length_one_without_its_time():
     w = World()
-    night(w, Letter("🟠 a\n" + "x" * (delivery.SAFE_LIMIT - 4)))
+    night(w, Letter("🟠 a\n" + "x" * 4092))
     w.flush()
     assert asyncio.run(w.courier.open(w.store.shown[1])) and w.chat[1].startswith("🟠 a") and w.tg.chat[1].silent
 
@@ -450,6 +483,30 @@ def test_a_page_telegram_refuses_goes_letter_by_letter():
     w.tg.answers = [Answer(Got.REFUSED)] * 2
     assert w.flush() == 2 and w.store.quiet == []
     assert w.chat == ["🕒 09:30\n🟠 a", "🕒 09:30\n🟠 b"]
+
+
+class NoKeyboards(FakeTelegram):
+    async def text(self, text, *, buttons, **how):
+        if buttons:
+            self.answers.insert(0, Answer(Got.REFUSED, why="BUTTON_DATA_INVALID"))
+        return await super().text(text, buttons=buttons, **how)
+
+
+def test_without_buttons_the_whole_text_comes():
+    w = World()
+    w.courier.transport = w.tg = NoKeyboards()
+    w.send(Letter("🟠 a\nсмысл", short="🟠 a"))
+    assert w.chat[0].startswith("🟠 a\nсмысл\n(кнопки под сообщением")
+    night(w, Letter("🟠 b\nсмысл b"), Letter("🟠 c\nсмысл c", short="🟠 c"))
+    assert w.flush() == 2 and w.store.quiet == []
+    assert "смысл b" in w.chat[1] and "смысл c" in w.chat[2] and len(w.chat) == 3, "not the headlines alone"
+
+
+def test_a_page_delivered_in_part_says_how_many():
+    w = World()
+    night(w, Letter("🟠 a\nx"), Letter("🟠 b\nx"))
+    w.tg.answers = [Answer(got) for got in (Got.REFUSED, Got.DELIVERED, Got.LATER)]
+    assert w.flush() == 1 and [x.text for x in w.store.quiet] == ["🟠 b\nx"]
 
 
 def test_a_note_why_it_was_held_is_not_the_headline():
@@ -508,6 +565,16 @@ def test_the_digest_waits_for_the_end_of_the_silence():
     assert w.send(Letter("c"), asked=True).state is State.SENT
 
 
+def test_a_report_held_by_the_mute_does_not_wait_for_the_morning():
+    w = World()
+    w.bot.muted = True
+    w.send(Letter("отчёт", Priority.DIGEST, kinds=("report",)))
+    w.send(Letter("🟠 a", kinds=("disk",)))
+    w.bot.muted, w.bot.quiet = False, True
+    assert w.flush() == 1 and "отчёт" in w.chat[0] and [x.text for x in w.store.quiet] == ["🟠 a"]
+    assert asyncio.run(w.noise.lately(7)).said == 0, "a planned report is not counted in a digest either"
+
+
 # ── the short form ──
 
 def test_short_with_the_whole_behind_a_button():
@@ -549,6 +616,25 @@ def test_a_late_beginning_does_not_take_the_place_of_a_newer_one():
     w.flush()
     assert w.send(Letter("✅ прошло"), closes="k").state is State.WRITTEN
     assert w.tg.chat[-1].edited == new and "🟠 новая" in w.chat[-1]
+
+
+def test_nor_does_it_when_the_newer_one_is_not_remembered():
+    w = World(Got.LATER)
+    w.send(Letter("🟠 старая", opens="k"))
+    w.time += timedelta(minutes=5)
+    w.send(Letter("🔴 новая", Priority.CRITICAL, opens="k"))
+    w.flush()
+    assert w.send(Letter("✅ прошло"), closes="k").state is State.SENT
+    assert w.store.values.get("alert_msg:k") is None, "nothing waits any more: nothing is kept"
+
+
+def test_the_later_one_is_later_in_any_time_zone():
+    w = World(Got.LATER)
+    w.send(Letter("🟠 старая", opens="k", at=datetime(2026, 12, 29, 10, tzinfo=timezone(timedelta(hours=3)))))
+    new = w.send(Letter("🟠 новая", opens="k", at=datetime(2026, 12, 29, 8, tzinfo=UTC))).message_id
+    w.flush()
+    w.send(Letter("✅ прошло"), closes="k")
+    assert w.tg.chat[-1].edited == new
 
 
 @pytest.mark.parametrize("how", ["loud", "queued", "edit refused", "late"])
@@ -595,6 +681,12 @@ def test_a_picture_falls_back_to_its_words():
     assert w.tg.chat[3].photo is None and w.chat[3] == "ж" * 1025
 
 
+def test_an_address_is_not_a_part_of_the_caption():
+    w = World()
+    w.send(Letter(f'<a href="https://x.test/{"a" * 1100}">график</a>'), photo=b"png")
+    assert w.tg.chat[0].photo == b"png"
+
+
 # ── the counter ──
 
 def test_what_counts():
@@ -617,7 +709,9 @@ def test_what_counts():
 def test_the_counter_keeps_35_days_and_says_when_it_began():
     w = World()
     w.send(Letter("a"))
-    assert asyncio.run(w.noise.lately(7)).since == date(2026, 12, 29)
+    assert asyncio.run(w.noise.lately(7)).since == asyncio.run(w.noise.lately(1)).since == date(2026, 12, 29)
+    w.send(Letter("b", kinds=("disk", "disk")))
+    assert asyncio.run(w.noise.by_kind(1)) == {"disk": (1, 0)}, "messages, not mentions"
     w.time += timedelta(days=40)
     w.send(Letter("b"))
     days = json.loads(w.store.values["noise"])["days"]

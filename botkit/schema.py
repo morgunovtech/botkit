@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import re
 import sqlite3
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
@@ -52,13 +53,13 @@ async def script(db, sql: str) -> None:
     """executescript() commits whatever is open first — inside a step's
     transaction it must not: the statements go one by one."""
     statement = ""
-    for line in sql.splitlines(keepends=True):
-        statement += line
+    for part in re.split(r"(?<=;)", sql):
+        statement += part
         if sqlite3.complete_statement(statement):
             await db.execute(statement)
             statement = ""
-    if statement.strip():
-        raise ValueError(f"incomplete SQL in a migration: {statement.strip()[:60]}")
+    if rest := re.sub(r"--[^\n]*|/\*.*?\*/", "", statement, flags=re.S).strip():
+        raise ValueError(f"incomplete SQL in a migration: {rest[:60]}")
 
 
 async def columns(db, table: str) -> set[str]:
@@ -112,7 +113,7 @@ async def copy_before(version: int, folder: str | Path, copy: Callable[[str], Aw
     start — a bot that does not run alerts nobody; the reason is returned and
     the owner hears it. None — the copy is there."""
     folder = Path(folder)
-    path = folder / f"schema-v{version:03d}-{datetime.now(UTC):%Y%m%d-%H%M%S}.db"
+    path = folder / f"schema-v{version:03d}-{datetime.now(UTC):%Y%m%d-%H%M%S-%f}.db"
     part = path.with_name(f"unfinished-{path.name}")       # half a copy must not pass for one
     try:
         folder.mkdir(parents=True, exist_ok=True)
