@@ -706,7 +706,8 @@ class Courier:
                 return
             self._forget(letter)
             await self._sleep(FLUSH_PACE)
-        waiting = await self.store.outbox_peek()
+        # By time: what moved here from the memory stands behind what came after it.
+        waiting = sorted(await self.store.outbox_peek(), key=lambda x: x.at.timestamp() if x.at else 0)
         self._outbox_done &= {letter.id for letter in waiting}
         first = True
         for letter in waiting:

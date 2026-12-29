@@ -374,6 +374,18 @@ def test_the_memory_moves_to_the_store_while_telegram_is_still_away():
     assert [x.split("\n\n")[-1] for x in w.chat] == ["a", "b"]
 
 
+def test_what_moved_from_the_memory_keeps_its_place():
+    w = World(*[Got.LATER] * 3)
+    w.store.broken = True
+    w.send(Letter("broke"))
+    w.store.broken = False
+    w.time += timedelta(seconds=20)
+    w.send(Letter("works again"))
+    w.flush()
+    w.flush()
+    assert [x.split("\n\n")[-1] for x in w.chat] == ["broke", "works again"]
+
+
 def test_memory_keeps_what_must_not_go():
     w = World(*[Got.LATER] * 60)
     w.store.broken = True
