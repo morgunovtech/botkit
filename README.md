@@ -33,7 +33,7 @@ A library: it opens no connection of its own. `botkit.delivery` sends messages t
 A release goes to PyPI as `morgunov-botkit` (the name `botkit` is too close to an existing project there); the import stays `botkit`. A bot pins it like every other dependency, and its hashed lock, `pip-audit` and Dependabot treat it like one:
 
 ```text
-morgunov-botkit==0.6.0
+morgunov-botkit==0.7.0
 ```
 
 ```python
