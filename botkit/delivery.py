@@ -284,7 +284,8 @@ def surplus(letters: Iterable[Letter], limit: int) -> list[Letter]:
     """Which letters leave a queue that is over its limit: the oldest that
     does not ring first, then the oldest; one with `keep` never."""
     letters = list(letters)
-    may_go = sorted((x for x in letters if not x.keep), key=lambda x: x.priority is Priority.CRITICAL)
+    may_go = sorted((x for x in letters if not x.keep), key=lambda x: (
+        x.priority is Priority.CRITICAL, x.at.timestamp() if x.at else float("inf")))      # no time yet: it came now
     return may_go[:max(0, len(letters) - limit)]
 
 
@@ -377,7 +378,7 @@ class Courier:
         self.transport, self.store, self.desk, self.noise = transport, store, desk, noise
         self._sleep, self._now, self._monotonic = sleep, now, monotonic
         self._no_wait_until = float("-inf")
-        self._memory: list[Letter] = []          # what neither Telegram nor the database took: gone after a restart
+        self._memory: list[Letter] = []          # what neither Telegram nor the database took yet (_store_memory)
         # Rows already delivered whose delete the database refused: never twice.
         self._outbox_done: set[int] = set()
         self._quiet_done: set[int] = set()
@@ -645,6 +646,16 @@ class Courier:
     def _forget(self, letter: Letter) -> None:
         self._memory = [x for x in self._memory if x is not letter]
 
+    async def _store_memory(self) -> None:
+        """Telegram is still away, and the store may take writes again: what waits in memory only
+        would not outlive a restart."""
+        for letter in self._memory:
+            if not self.desk.store_ok():
+                return
+            dropped = await self.store.outbox_add(letter)
+            self._forget(letter)
+            await self._bump(OUTBOX_DROPPED, dropped)
+
     async def _bump(self, key: str, n: int = 0) -> None:
         """n more were dropped, and those the database did not take before."""
         n += self._unsaid.pop(key, 0)
@@ -692,10 +703,12 @@ class Courier:
             left = await self._retry(letter)
             if left is not None:
                 self._memory = [left if x is letter else x for x in self._memory]
+                await self._store_memory()
                 return
             self._forget(letter)
             await self._sleep(FLUSH_PACE)
-        waiting = await self.store.outbox_peek()
+        # By time: what moved here from the memory stands behind what came after it.
+        waiting = sorted(await self.store.outbox_peek(), key=lambda x: x.at.timestamp() if x.at else 0)
         self._outbox_done &= {letter.id for letter in waiting}
         first = True
         for letter in waiting:
