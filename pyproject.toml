@@ -33,17 +33,18 @@ pythonpath = ["."]
 testpaths = ["tests"]
 
 # The kit keeps its own ceiling (python -m botkit.loc --check). It was raised
-# six times: in 0.2.0 for the code moved here out of both bots, in 0.3.0 for
+# seven times: in 0.2.0 for the code moved here out of both bots, in 0.3.0 for
 # the fixes of the line-by-line review (more secrets masked, Cyrillic zones in
 # defang, clip and chunks that keep their limit and the HTML) and their tests,
 # in 0.3.1 for the tests alone: clip() reads the tags in linear time, and in
 # 0.4.0 for a query in HTML, a log line that does not format and a clip() that
 # keeps the longest cut, in 0.5.0 for botkit.net, moved here out of both bots, and in 0.6.0 for the
-# delivery of messages, the migrations and the small pieces both bots had.
+# delivery of messages, the migrations and the small pieces both bots had, and in 0.7.1 for the
+# memory that moves into the outbox.
 [tool.loc.paths]
 code = ["botkit"]
 tests = ["tests"]
 
 [tool.loc.budget]
-code = 1425
+code = 1435
 tests = 1200

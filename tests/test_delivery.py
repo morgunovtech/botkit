@@ -357,6 +357,23 @@ def test_neither_telegram_nor_the_store():
     assert len(w.chat) == 1
 
 
+def test_the_memory_moves_to_the_store_while_telegram_is_still_away():
+    w = World(*[Got.LATER] * 3)
+    w.store.broken = True
+    w.send(Letter("a", keep=True))
+    w.send(Letter("b"))
+    w.flush()
+    assert w.store.outbox == [] and len(w.courier._memory) == 2, "the store still refuses"
+    w.store.broken = False
+    w.tg.answers = [Answer(Got.LATER)]
+    w.flush()
+    assert [x.text for x in w.store.outbox] == ["a", "b"] and w.courier._memory == []
+    w.restart()
+    w.flush()
+    w.flush()
+    assert [x.split("\n\n")[-1] for x in w.chat] == ["a", "b"]
+
+
 def test_memory_keeps_what_must_not_go():
     w = World(*[Got.LATER] * 60)
     w.store.broken = True
