@@ -284,7 +284,8 @@ def surplus(letters: Iterable[Letter], limit: int) -> list[Letter]:
     """Which letters leave a queue that is over its limit: the oldest that
     does not ring first, then the oldest; one with `keep` never."""
     letters = list(letters)
-    may_go = sorted((x for x in letters if not x.keep), key=lambda x: x.priority is Priority.CRITICAL)
+    may_go = sorted((x for x in letters if not x.keep), key=lambda x: (
+        x.priority is Priority.CRITICAL, x.at.timestamp() if x.at else float("inf")))      # no time yet: it came now
     return may_go[:max(0, len(letters) - limit)]
 
 

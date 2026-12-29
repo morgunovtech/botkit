@@ -386,6 +386,12 @@ def test_what_moved_from_the_memory_keeps_its_place():
     assert [x.split("\n\n")[-1] for x in w.chat] == ["broke", "works again"]
 
 
+def test_the_oldest_leaves_a_full_queue_wherever_it_stands():
+    late, new = (Letter(x, at=NOW + timedelta(minutes=m)) for x, m in (("late", 1), ("new", 9)))
+    assert delivery.surplus([new, late], 1) == [late]
+    assert delivery.surplus([late, Letter("just now")], 1) == [late]
+
+
 def test_memory_keeps_what_must_not_go():
     w = World(*[Got.LATER] * 60)
     w.store.broken = True
