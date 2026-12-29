@@ -46,4 +46,4 @@ tests = ["tests"]
 
 [tool.loc.budget]
 code = 1425
-tests = 1175
+tests = 1200
