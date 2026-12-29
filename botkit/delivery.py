@@ -265,6 +265,10 @@ class Desk:
     def store_failed(self, error: StoreRefused) -> None:
         """The store refused; the Courier goes on without it."""
 
+    def logged(self, letter: Letter) -> str:
+        """The message as the log names it; a bot whose headlines carry names or addresses says less."""
+        return headline(letter)[:60]
+
     def answered(self, answer: Answer) -> None:
         """What Telegram said to the last form of a message (for /health)."""
 
@@ -392,7 +396,7 @@ class Courier:
         in the chat and did not ring. asked: Letter.asked. loud: the trouble
         is a 🔴 one whatever the letter's priority: its end is a message."""
         if not self.desk.ready():
-            logger.warning("No owner yet — not sent: %s", headline(letter)[:60])
+            logger.warning("No owner yet — not sent: %s", self.desk.logged(letter))
             return Outcome(State.NOBODY)
         asked = asked or letter.asked
         letter = replace(letter, at=letter.at or self._now(), asked=asked, counts=letter.counts and not asked)
@@ -503,7 +507,7 @@ class Courier:
                 logger.error("Telegram refused a form of a message: %s", answer.why)
         self.desk.answered(answer)
         if answer.got is not Got.DELIVERED:
-            logger.warning("Not delivered (%s: %s): %s", answer.got.value, answer.why, headline(letter)[:60])
+            logger.warning("Not delivered (%s: %s): %s", answer.got.value, answer.why, self.desk.logged(letter))
         return answer
 
     async def _call(self, request: Callable[[], Awaitable[Answer]]) -> Answer:
@@ -530,7 +534,7 @@ class Courier:
     async def _refused(self, letter: Letter) -> None:
         """Dropped for good: the owner hears what it was about, at most once a
         day, with the number of those dropped since the last notice."""
-        logger.error("Telegram will never take this message — dropped: %s", headline(letter)[:60])
+        logger.error("Telegram will never take this message — dropped: %s", self.desk.logged(letter))
         if letter.extra.get(SERVICE):
             return
         today = f"{self._now():%Y-%m-%d}"
@@ -617,7 +621,7 @@ class Courier:
         except StoreRefused as e:
             self.desk.store_failed(e)
             return False
-        logger.info("Queued until the silence ends: %s", headline(letter)[:60])
+        logger.info("Queued until the silence ends: %s", self.desk.logged(letter))
         await self._bump(QUIET_DROPPED, dropped)
         return True
 
@@ -634,7 +638,7 @@ class Courier:
                 return
         self._memory.append(letter)
         for old in surplus(self._memory, OUTBOX_MAX):
-            logger.error("The outbox in memory is full — dropped: %s", headline(old)[:60])
+            logger.error("The outbox in memory is full — dropped: %s", self.desk.logged(old))
             self._forget(old)
             self._unsaid[OUTBOX_DROPPED] = self._unsaid.get(OUTBOX_DROPPED, 0) + 1
 

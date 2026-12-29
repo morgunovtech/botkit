@@ -99,6 +99,17 @@ def test_nobody_to_write_to_yet():
 
 # ── Telegram is away ──
 
+def test_a_bot_says_how_its_messages_are_named_in_the_log(caplog, monkeypatch):
+    caplog.set_level("INFO")
+    monkeypatch.setattr(Bot, "logged", lambda self, letter: "mail", raising=False)
+    world = World(Got.LATER, Got.GONE)
+    asyncio.run(world.courier.send(Letter("🟠 reader@example.test")))
+    asyncio.run(world.courier.send(Letter("🟠 reader@example.test")))
+    world.bot.quiet = True
+    asyncio.run(world.courier.send(Letter("🟠 reader@example.test")))
+    assert "example.test" not in caplog.text and caplog.text.count("mail") >= 3
+
+
 def test_kept_then_delivered_late_after_a_restart():
     w = World(Got.LATER)
     result = w.send(Letter("🔴 <b>сайт лёг</b>", Priority.CRITICAL, buttons=BUTTONS))
