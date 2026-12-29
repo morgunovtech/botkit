@@ -50,6 +50,7 @@ RETRY_AFTER_MAX = 30     # s: a flood-control wait this short is sat out in plac
 FLOOD_WAIT_EVERY = 60    # s: …but once a minute at most — a storm must not hold the caller
 FLUSH_PACE = 1.0         # s between outbox letters: about a message a second per chat
 HEADLINE_MAX = 300       # a digest line
+NOTE_ROOM = 100          # a digest page leaves room for the note that it may be a repeat
 DIGEST_BUTTONS = 8       # «ℹ️ N» under one digest message: two rows of four
 
 OUTBOX_DROPPED = "outbox_dropped"     # how many letters did not fit and were not said yet
@@ -302,7 +303,12 @@ class Page:
     opened: list[tuple[int, Letter]] = field(default_factory=list)      # (N, the letter «ℹ️ N» opens)
 
 
-def pages(lines: list[tuple[Letter, str, bool]], head: str, limit: int = SAFE_LIMIT) -> list[Page]:
+def _units(text: str) -> int:
+    """Telegram counts in UTF-16: an emoji is two."""
+    return len(text) + sum(ord(c) > 0xFFFF for c in text)
+
+
+def pages(lines: list[tuple[Letter, str, bool]], head: str, limit: int = SAFE_LIMIT - NOTE_ROOM) -> list[Page]:
     """(letter, its time, is there more behind the headline) → digest messages:
     🔴 first, then 🟠, then the rest, the oldest first within a level, numbered
     through; a page ends at the limit or at DIGEST_BUTTONS «ℹ️ N»."""
@@ -312,7 +318,7 @@ def pages(lines: list[tuple[Letter, str, bool]], head: str, limit: int = SAFE_LI
         what = f"{headline(letter)} {t(AGAIN)}" if letter.maybe else headline(letter)
         line = f"{n}. {stamp} · {what}\n" if stamp else f"{n}. {what}\n"
         page = out[-1]
-        if page.letters and (len(page.text) + len(line) + len(hint) > limit
+        if page.letters and (_units(page.text + line + hint) > limit
                              or (more and len(page.opened) >= DIGEST_BUTTONS)):
             page = Page(t(DIGEST_MORE) + "\n\n")
             out.append(page)
@@ -325,14 +331,17 @@ def pages(lines: list[tuple[Letter, str, bool]], head: str, limit: int = SAFE_LI
     return out if out[0].letters else []
 
 
-def _cut(text: str, html: bool, noted: bool = False) -> str:
-    """Telegram counts in UTF-16: an emoji is two. noted: a note above the
-    text takes the spare hundred, so that the end of a long text stays."""
-    room = TG_MESSAGE_LIMIT - sum(ord(c) > 0xFFFF for c in text)
-    room = room if noted else min(room, SAFE_LIMIT)
-    if html:
-        return clip(text, room)
-    return text if len(text) <= room else text[:room - 1] + "…"
+def _cut(text: str, html: bool, limit: int = SAFE_LIMIT) -> str:
+    """The longest beginning that fits the limit, in Telegram's units."""
+    if _units(text) <= limit:
+        return text
+    room = min(limit, len(text) - 1)
+    while True:
+        cut = clip(text, room) if html else text[:room - 1] + "…"
+        over = _units(cut) - limit
+        if over <= 0:
+            return cut
+        room -= max(1, over // 2)
 
 
 def _rows(raw: str | None) -> list:
@@ -453,20 +462,20 @@ class Courier:
         """The first form Telegram takes: as it is, then without the markup it
         cannot parse, then without the buttons it cannot take."""
         text, buttons = await self._noted(letter, late), await self.desk.dress(letter)
-        noted = text is not letter.text
+        limit = SAFE_LIMIT if text is letter.text else TG_MESSAGE_LIMIT      # a note takes the spare hundred
         silent = letter.priority is not Priority.CRITICAL
         bare = plain(text, letter.html)
-        forms = [(_cut(text, letter.html, noted), buttons, letter.html)]
+        forms = [(_cut(text, letter.html, limit), buttons, letter.html)]
         if letter.html:
-            forms.append((_cut(bare, False, noted), buttons, False))
+            forms.append((_cut(bare, False, limit), buttons, False))
         if buttons:
             note = "\n" + t(NO_BUTTONS)
-            forms.append((bare[:SAFE_LIMIT - len(note)] + note, None, False))
+            forms.append((_cut(bare, False, limit - _units(note)) + note, None, False))
         answer = Answer(Got.REFUSED)
         if photo is not None and len(bare) <= TG_CAPTION_LIMIT:
             answer = await self._call(lambda: self.transport.photo(
                 photo, text, buttons=buttons, html=letter.html, silent=silent))
-        if answer.got is Got.REFUSED:
+        if answer.got in (Got.REFUSED, Got.GONE):       # GONE to a picture: the chat may take text all the same
             for form, keys, html in forms:
                 answer = await self._call(lambda form=form, keys=keys, html=html: self.transport.text(
                     form, buttons=keys, html=html, silent=silent, preview=letter.preview))
@@ -507,12 +516,15 @@ class Courier:
         try:
             async with self._counters:
                 known = json.loads(await self.store.get(REFUSED_KEY) or "{}")
-                told, before = today in (known.get("day"), self._refusal_told), known.get("n", 0)
+                told = today in (known.get("day"), self._refusal_told)
+                before = known.get("n", 0) + self._unsaid.get(REFUSED_KEY, 0)
                 await self.store.set(REFUSED_KEY, json.dumps(
                     {"day": today, "n": before + 1 if told else 0}))
+                self._unsaid.pop(REFUSED_KEY, None)
         except StoreRefused as e:
             self.desk.store_failed(e)
-            told, before = self._refusal_told == today, 0
+            told, before = self._refusal_told == today, self._unsaid.get(REFUSED_KEY, 0)
+            self._unsaid[REFUSED_KEY] = before + 1 if told else 0
         self._refusal_told = today
         if not told:
             text = t(REFUSED).format(headline=headline(letter)[:100])

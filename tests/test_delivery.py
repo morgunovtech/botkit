@@ -228,7 +228,28 @@ def test_a_note_does_not_cut_the_end_of_a_long_text():
         assert w.chat[0].startswith("⏳") and w.chat[0].endswith("конец")
     w = World()
     w.send(Letter("🔴" * 3000, html=False))
-    assert len(w.chat[0].encode("utf-16-le")) // 2 <= 4096, "an emoji counts as two"
+    assert 3990 <= units(w.chat[0]) <= 4096, "an emoji counts as two, and no more than needed is cut"
+    w.send(Letter("<b>важное</b> " + "🔴" * 5000))
+    assert 3900 <= units(w.chat[1]) <= 4096 and w.chat[1].startswith("<b>важное</b> 🔴🔴")
+
+
+def units(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def test_a_digest_of_many_emoji_loses_no_line():
+    w = World()
+    w.bot.quiet = True
+    for n in range(190):
+        w.send(Letter(f"🟠 {n:03} 🟠🟠🟠 короткое", html=False))
+    w.bot.quiet = False
+    w.tg.answers = [Answer(Got.MAYBE)]
+    w.flush()
+    w.flush()
+    assert all(units(text) <= 4096 for text in w.chat)
+    assert w.chat[-1].startswith("⚠️ Если это сообщение уже было"), "the note took no line's place"
+    for messages in (w.chat[1:], w.chat[:-1]):
+        assert all(f"🟠 {n:03} " in "".join(messages) for n in range(190))
 
 
 def test_an_answer_to_a_press_is_not_held_and_not_counted():
@@ -240,6 +261,20 @@ def test_an_answer_to_a_press_is_not_held_and_not_counted():
 
 
 # ── the store refuses ──
+
+def test_refused_while_the_store_is_away_is_counted_later():
+    w = World(*[Got.REFUSED] * 3)
+    w.send(Letter("a"))
+    w.store.broken = True
+    w.tg.answers = [Answer(Got.REFUSED)] * 6
+    w.send(Letter("b"))
+    w.send(Letter("c"))
+    w.store.broken = False
+    w.time += timedelta(days=1)
+    w.tg.answers = [Answer(Got.REFUSED)] * 3
+    w.send(Letter("d"))
+    assert len(w.chat) == 2 and "«d»" in w.chat[1] and "До него так же пропали: 2." in w.chat[1]
+
 
 def test_refused_is_said_without_the_store_too():
     w = World()
@@ -549,6 +584,9 @@ def test_a_picture_falls_back_to_its_words():
     w.tg.answers = [Answer(Got.REFUSED)]
     w.send(Letter("итоги", Priority.DIGEST), photo=b"png")
     assert w.tg.chat[1].photo is None and w.chat[1] == "итоги"
+    w.tg.answers = [Answer(Got.GONE, why="not enough rights to send photos to the chat")]
+    assert w.send(Letter("итоги", Priority.DIGEST), photo=b"png").state is State.SENT, "only pictures are closed"
+    assert w.tg.chat.pop().photo is None
     w.tg.answers = [Answer(Got.LATER)]
     w.send(Letter("итоги", Priority.DIGEST), photo=b"png")
     w.flush()

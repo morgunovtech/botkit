@@ -38,7 +38,8 @@ def name(url: str) -> str:
 
 async def ping(fetch: Callable[[], Awaitable[tuple[int, str]]]) -> str | None:
     """fetch() makes the request and returns (status, the start of the body).
-    None — the watchdog took the mark; else why not, as a code for reason()."""
+    None — the watchdog took the mark; else why not, as a code for reason().
+    «OK (rate limited)» is no failure: the check was marked this very minute."""
     try:
         status, body = await fetch()
     except TimeoutError:

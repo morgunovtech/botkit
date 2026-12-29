@@ -46,7 +46,7 @@ def test_steps_run_once_and_whole(tmp_path):
 
 
 def test_two_builds_start_together(tmp_path):
-    path, ran = tmp_path / "x.db", []
+    path, ran, other = tmp_path / "x.db", [], 1
 
     class Late:
         """Read the version before the other build made the step."""
@@ -59,7 +59,7 @@ def test_two_builds_start_together(tmp_path):
         async def execute(self, sql, *args):
             if sql.startswith("BEGIN") and self.first:
                 self.first = False
-                sqlite3.connect(path).executescript("PRAGMA user_version = 1;")
+                sqlite3.connect(path).executescript(f"PRAGMA user_version = {other};")
             return await self.db.execute(sql, *args)
 
     async def step(db):
@@ -69,6 +69,11 @@ def test_two_builds_start_together(tmp_path):
         async with aiosqlite.connect(path) as db:
             return await schema.migrate(Late(db), [step])
     assert asyncio.run(go()) == 0 and ran == []
+    other = 2
+    sqlite3.connect(path).executescript("PRAGMA user_version = 0;")
+    with pytest.raises(schema.SchemaTooNew):
+        asyncio.run(go())
+    assert ran == [], "the other build is newer: this one does not go on with its database"
 
 
 def test_half_a_statement_is_an_error():

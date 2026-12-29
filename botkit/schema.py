@@ -89,7 +89,9 @@ async def migrate(db, steps: Sequence[Callable[..., Awaitable[None]]], upto: int
             await db.commit()
         await db.execute("BEGIN IMMEDIATE")
         try:
-            if await version_of(db) >= number:
+            if (now := await version_of(db)) >= number:
+                if now > len(steps):
+                    raise SchemaTooNew(now, len(steps))
                 await db.rollback()
                 continue
             logger.info("DB migration %d: %s", number, step.__name__)
