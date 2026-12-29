@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from botkit import delivery
-from botkit.delivery import Answer, Courier, Desk, Got, Letter, State, details_tag, pages, surplus
+from botkit.delivery import Answer, Courier, Desk, Got, Letter, State, details_tag, first_line, pages, surplus
 from botkit.noise import Noise
 from botkit.notify import Priority, held
 from botkit.testing import FakeTelegram, MemoryStore, check_store
@@ -302,9 +302,31 @@ def test_the_digest_is_headlines_important_first():
     assert w.chat == ["🌙 Накопилось, пока было тихо:\n\n1. 09:30 · 🔴 Взлом\n2. 09:30 · 🟠 Диск < 5%\n"
                       "3. 09:30 · 🟠 Кнопка\n4. 09:30 · ✅ Прошло\n\nℹ️ N — пункт целиком, с его кнопками."]
     assert w.tg.chat[0].labels == ["ℹ️ 2", "ℹ️ 3", "🔕", "🏠 Главная"] and not w.tg.chat[0].html
-    text, buttons, html = asyncio.run(w.courier.whole(w.store.shown[3]))
-    assert text == "🕒 09:30\n🟠 Кнопка" and "open:1" in buttons and not html
     assert w.flush() == 0 and len(w.chat) == 1
+    assert asyncio.run(w.courier.open(w.store.shown[3])) is True
+    assert w.chat[1] == "🕒 09:30\n🟠 Кнопка" and w.tg.chat[1].labels[0] == json.loads(BUTTONS)["inline_keyboard"][0][0]["text"]
+    w.tg.answers = [Answer(Got.LATER)]
+    assert asyncio.run(w.courier.open(w.store.shown[3])) is False and w.store.outbox == []
+
+
+def test_a_line_opens_without_a_ring_and_a_full_length_one_without_its_time():
+    w = World()
+    night(w, Letter("🟠 a\n" + "x" * (delivery.SAFE_LIMIT - 4)))
+    w.flush()
+    assert asyncio.run(w.courier.open(w.store.shown[1])) and w.chat[1].startswith("🟠 a") and w.tg.chat[1].silent
+
+
+def test_a_page_telegram_refuses_goes_letter_by_letter():
+    w = World()
+    night(w, Letter("🟠 a", buttons=BUTTONS), Letter("🟠 b"))
+    w.tg.answers = [Answer(Got.REFUSED)] * 2
+    assert w.flush() == 2 and w.store.quiet == []
+    assert w.chat == ["🕒 09:30\n🟠 a", "🕒 09:30\n🟠 b"]
+
+
+def test_a_note_why_it_was_held_is_not_the_headline():
+    assert first_line(Letter("🔕 Случилось в 03:00:\n\n🔴 a.test лежит\nшаги")) == "🔴 a.test лежит"
+    assert first_line(Letter("🔕 Тишина кончилась\nвсё спокойно")) == "🔕 Тишина кончилась"
 
 
 def test_a_long_digest_continues():

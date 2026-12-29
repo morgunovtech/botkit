@@ -45,5 +45,5 @@ code = ["botkit"]
 tests = ["tests"]
 
 [tool.loc.budget]
-code = 1320
-tests = 914
+code = 1331
+tests = 930

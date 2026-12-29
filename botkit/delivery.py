@@ -65,7 +65,8 @@ DIGEST_HEAD = "🌙 Накопилось, пока было тихо:"
 DIGEST_MORE = "🌙 (продолжение)"
 DIGEST_HINT = "ℹ️ N — пункт целиком, с его кнопками."
 DIGEST_DROPPED = "(ещё {n} {messages} не сохранил — очередь держит последние {max})"
-OVERFLOW = "⚠️ Пока Telegram не принимал сообщения, {n} из них не поместились в очередь и потерялись."
+OVERFLOW = "⚠️ Пока Telegram не принимал сообщения, {n} из них не поместились в очередь и потерялись. " \
+           "Что сейчас не так — на 🏠 Главной."
 REFUSED = "⚠️ Telegram не принял моё сообщение ни в каком виде, я его убрал. О чём оно было: «{headline}»."
 REFUSED_BEFORE = "До него так же пропали: {n}."
 PHRASES = (NO_BUTTONS, LATE, REPEAT, WAS, DIGEST_HEAD, DIGEST_MORE, DIGEST_HINT, DIGEST_DROPPED, OVERFLOW,
@@ -272,10 +273,12 @@ def surplus(letters: Iterable[Letter], limit: int) -> list[Letter]:
 # ── The digest, as pure text ─────────────────────────────────────────────────
 
 def first_line(letter: Letter) -> str:
-    """The alert's own first line, without tags and past a delivery note that
-    an older version wrote into the text."""
+    """The alert's own first line, without tags and past a note above it: why
+    it comes late (⏳, 🕒), or why it was held back (🔕 above a 🔴 or a 🟠)."""
     lines = [line.strip() for line in plain(letter.text, letter.html, links=False).split("\n") if line.strip()]
     own = [line for line in lines if not line.startswith(("⏳", "🕒"))]
+    if len(own) > 1 and own[0].startswith("🔕") and own[1].startswith(("🔴", "🟠")):
+        own = own[1:]
     return (own or lines or [""])[0]
 
 
@@ -394,14 +397,20 @@ class Courier:
             message_id, _cut(letter.text, letter.html), buttons=buttons, html=letter.html))
         return answer.got is Got.DELIVERED
 
-    async def whole(self, letter: Letter) -> tuple[str, str | None, bool]:
-        """«ℹ️ N» under a digest: (text, keyboard, is it HTML) of the letter as
-        it would have come by itself, with the time it happened above."""
-        stamp = await self.desk.stamp(letter.at) if letter.at else ""
-        text = f"🕒 {stamp}\n{letter.text}" if stamp else letter.text
-        return _cut(text, letter.html), await self.desk.dress(letter), letter.html
+    async def open(self, letter: Letter) -> bool:
+        """«ℹ️ N» under a digest: the letter as it would have come by itself,
+        with its buttons, below the digest. False: Telegram did not take it."""
+        if not self.desk.ready():
+            return False
+        return (await self._post(replace(await self._whole(letter), priority=Priority.NORMAL))).got is Got.DELIVERED
 
     # ── one letter ──
+
+    async def _whole(self, letter: Letter) -> Letter:
+        """With the time it happened above — unless a full-length text has no room for it."""
+        stamp = f"🕒 {await self.desk.stamp(letter.at)}\n" if letter.at else ""
+        room = len(stamp) + len(letter.text) <= SAFE_LIMIT
+        return replace(letter, text=stamp + letter.text if room else letter.text, short=None, at=None)
 
     async def _shorten(self, letter: Letter) -> Letter:
         """A letter that does not ring goes out short; the whole when the
@@ -447,7 +456,7 @@ class Courier:
                     form, buttons=keys, html=html, silent=silent, preview=letter.preview))
                 if answer.got is not Got.REFUSED:
                     break
-                logger.error("Telegram refused a message (%s) — trying a simpler form", answer.why)
+                logger.error("Telegram refused a form of a message: %s", answer.why)
         self.desk.answered(answer)
         if answer.got is not Got.DELIVERED:
             logger.warning("Not delivered (%s: %s): %s", answer.got.value, answer.why, headline(letter)[:60])
@@ -682,8 +691,7 @@ class Courier:
                 dropped = 0
         for letter in waiting:
             if self.desk.apart(letter):
-                text, _, _ = await self.whole(letter)
-                if not await self._turn_in(replace(letter, text=text, at=None), [letter], set()):
+                if not await self._turn_in(await self._whole(letter), [letter], set()):
                     return delivered
                 delivered += 1
         return delivered
@@ -710,6 +718,11 @@ class Courier:
         answer = await self._post(letter)
         if answer.got in (Got.LATER, Got.GONE):
             return False
+        if answer.got is Got.REFUSED and letter.id is None:      # a page of the digest: its letters one by one
+            for x in letters:
+                if not await self._turn_in(await self._whole(x), [x], {x.id} & opened):
+                    return False
+            return True
         self._quiet_done.update(x.id for x in letters)       # before the delete, as in the outbox
         if answer.got is Got.MAYBE:
             await self._keep(replace(letter, maybe=self._now()))
