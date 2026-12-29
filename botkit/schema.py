@@ -77,24 +77,30 @@ async def migrate(db, steps: Sequence[Callable[..., Awaitable[None]]], upto: int
     """The steps the database has not had yet; how many ran. Each is one
     transaction with its number. `upto` stops after that step: a restore
     builds the copy's own version first, moves the rows in and only then
-    catches up, so the steps that change data reach them too."""
+    catches up, so the steps that change data reach them too. The version is
+    read again inside the transaction: at a deploy two builds may start together."""
     version = await version_of(db)
     if version > len(steps):
         raise SchemaTooNew(version, len(steps))
     todo = [(n, step) for n, step in enumerate(steps, 1) if version < n <= (len(steps) if upto is None else upto)]
+    ran = 0
     for number, step in todo:
-        logger.info("DB migration %d: %s", number, step.__name__)
         if db.in_transaction:
             await db.commit()
         await db.execute("BEGIN IMMEDIATE")
         try:
+            if await version_of(db) >= number:
+                await db.rollback()
+                continue
+            logger.info("DB migration %d: %s", number, step.__name__)
             await step(db)
             await db.execute(f"PRAGMA user_version = {number}")
             await db.commit()
+            ran += 1
         except BaseException:
             await db.rollback()
             raise
-    return len(todo)
+    return ran
 
 
 async def copy_before(version: int, folder: str | Path, copy: Callable[[str], Awaitable[None]]) -> str | None:
@@ -105,10 +111,14 @@ async def copy_before(version: int, folder: str | Path, copy: Callable[[str], Aw
     the owner hears it. None — the copy is there."""
     folder = Path(folder)
     path = folder / f"schema-v{version:03d}-{datetime.now(UTC):%Y%m%d-%H%M%S}.db"
+    part = path.with_name(f"unfinished-{path.name}")       # half a copy must not pass for one
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        await copy(str(path))
+        await copy(str(part))
+        part.replace(path)
     except (OSError, sqlite3.Error) as e:
+        with contextlib.suppress(OSError):
+            part.unlink()
         logger.warning("No copy before the schema change (%s) — migrating without a way back", e)
         return str(e) or type(e).__name__
     logger.info("DB copy before the schema change: %s", path)

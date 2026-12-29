@@ -24,7 +24,9 @@ from botkit.delivery import Answer, Got
 logger = logging.getLogger(__name__)
 
 # The request left and the answer was lost on the way back: Telegram may have shown the message.
-_UNCONFIRMED = (TimeoutError, aiohttp.ServerDisconnectedError, aiohttp.ClientPayloadError)
+_UNCONFIRMED = (TimeoutError, aiohttp.ClientOSError, aiohttp.ServerDisconnectedError, aiohttp.ClientPayloadError)
+# About the chat, not about this form of the message: nothing will be taken there now.
+_CLOSED = ("chat not found", "not enough rights", "have no rights", "chat_write_forbidden", "chat was deactivated")
 _NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
 
@@ -47,12 +49,13 @@ def answer_of(error: Exception) -> Answer:
         case TelegramForbiddenError():
             return Answer(Got.GONE, why=error.message)
         case TelegramBadRequest():
-            gone = "chat not found" in error.message.lower()
+            gone = any(words in error.message.lower() for words in _CLOSED)
             return Answer(Got.GONE if gone else Got.REFUSED, why=error.message)
         case TelegramNetworkError():
             # aiogram 3.34 keeps the cause in .original and no longer chains it: it may carry the token.
             cause = getattr(error, "original", None) or error.__cause__
-            return Answer(Got.MAYBE if isinstance(cause, _UNCONFIRMED) else Got.LATER, why=why)
+            return Answer(Got.MAYBE if isinstance(cause, _UNCONFIRMED)
+                          and not isinstance(cause, aiohttp.ClientConnectorError) else Got.LATER, why=why)
     return Answer(Got.LATER, why=why)
 
 

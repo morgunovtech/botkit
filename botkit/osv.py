@@ -39,8 +39,9 @@ def found(versions: dict[str, str], answer: object) -> dict[str, list[str]] | No
     """{package: [ids]}. None — the answer does not say it for every package:
     «could not check» must not read as «no vulnerabilities»."""
     results = answer.get("results") if isinstance(answer, dict) else None
-    if not isinstance(results, list) or len(results) != len(versions):
+    if not isinstance(results, list) or len(results) != len(versions) \
+            or any(not isinstance(result, dict) or result.get("next_page_token") for result in results):
         return None
-    ids = {name: sorted(v["id"] for v in (result or {}).get("vulns") or [] if v.get("id"))
+    ids = {name: sorted(v["id"] for v in result.get("vulns") or [] if v.get("id"))
            for name, result in zip(versions, results, strict=True)}
     return {name: known for name, known in ids.items() if known}

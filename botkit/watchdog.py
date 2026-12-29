@@ -48,7 +48,7 @@ async def ping(fetch: Callable[[], Awaitable[tuple[int, str]]]) -> str | None:
     except Exception as e:       # its text may carry the whole address: the type only
         logger.warning("Watchdog ping failed: %s", type(e).__name__)
         return "error"
-    if status >= 400:
+    if status >= 300:
         return f"rejected:{status}"
     return "not_found" if "not found" in body.lower() else None
 

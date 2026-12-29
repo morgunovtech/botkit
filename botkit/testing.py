@@ -135,7 +135,7 @@ async def check_store(store, letter: Letter) -> None:
     on. The store is empty; `letter` is one of the bot's own, with its extra."""
     at = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
     letter = Letter.unpack(letter.text, letter.pack())       # the keyboard as pack() writes it
-    full = replace(letter, at=at, short="коротко", more="more:1:ab", kinds=("a", "b"), asks=True, keep=True,
+    full = replace(letter, at=at, short="коротко", more="more:1:ab", kinds=("a", "b"), asks=True, keep=True, asked=True,
                    opens="site:1", maybe=at, preview=False, counts=False)
     for add, peek in ((store.quiet_add, store.quiet_peek), (store.outbox_add, store.outbox_peek)):
         for sent in (full, replace(letter, at=at)):

@@ -45,6 +45,32 @@ def test_steps_run_once_and_whole(tmp_path):
     assert "schema-v001" in str(error)
 
 
+def test_two_builds_start_together(tmp_path):
+    path, ran = tmp_path / "x.db", []
+
+    class Late:
+        """Read the version before the other build made the step."""
+        def __init__(self, db):
+            self.db, self.first = db, True
+
+        def __getattr__(self, name):
+            return getattr(self.db, name)
+
+        async def execute(self, sql, *args):
+            if sql.startswith("BEGIN") and self.first:
+                self.first = False
+                sqlite3.connect(path).executescript("PRAGMA user_version = 1;")
+            return await self.db.execute(sql, *args)
+
+    async def step(db):
+        ran.append(1)
+
+    async def go():
+        async with aiosqlite.connect(path) as db:
+            return await schema.migrate(Late(db), [step])
+    assert asyncio.run(go()) == 0 and ran == []
+
+
 def test_half_a_statement_is_an_error():
     with pytest.raises(ValueError, match="incomplete"):
         asyncio.run(schema.script(None, "CREATE TABLE a (x)"))
@@ -56,6 +82,7 @@ def test_the_copy_before_a_change(tmp_path):
             f.write("db")
 
     async def full(path):
+        await copy(path)
         raise OSError("No space left on device")
     folder = tmp_path / "backups"
     folder.mkdir()
@@ -67,6 +94,7 @@ def test_the_copy_before_a_change(tmp_path):
     names = sorted(p.name for p in folder.iterdir())
     assert len(names) == 3 and names[:2] == ["schema-v002-2020.db", "schema-v003-2020.db"] and "v007" in names[2]
     assert "No space" in asyncio.run(schema.copy_before(8, folder, full))
+    assert sorted(p.name for p in folder.iterdir()) == names, "half a copy does not stay"
 
 
 def test_a_copy_from_the_chat(tmp_path):

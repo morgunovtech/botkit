@@ -207,7 +207,70 @@ def test_a_notice_telegram_did_not_take_waits_too():
     assert len(w.chat) == 1 and "«a»" in w.chat[0]
 
 
+def test_a_notice_not_confirmed_comes_again_as_a_repeat():
+    w = World(Got.REFUSED, Got.REFUSED, Got.REFUSED, Got.MAYBE)
+    w.send(Letter("a"))
+    w.flush()
+    assert len(w.chat) == 2 and w.chat[1].startswith("⚠️ Если это сообщение уже было")
+    w = World()
+    w.store.values[delivery.OUTBOX_DROPPED] = "3"
+    w.tg.answers = [Answer(Got.MAYBE)]
+    w.flush()
+    w.flush()
+    assert len(w.chat) == 2 and w.chat[1].startswith("⚠️ Если это сообщение уже было")
+
+
+def test_a_note_does_not_cut_the_end_of_a_long_text():
+    for html in (True, False):
+        w = World(Got.LATER)
+        w.send(Letter("я" * (delivery.SAFE_LIMIT - 5) + "конец", html=html))
+        w.flush()
+        assert w.chat[0].startswith("⏳") and w.chat[0].endswith("конец")
+    w = World()
+    w.send(Letter("🔴" * 3000, html=False))
+    assert len(w.chat[0].encode("utf-16-le")) // 2 <= 4096, "an emoji counts as two"
+
+
+def test_an_answer_to_a_press_is_not_held_and_not_counted():
+    w = World(Got.LATER)
+    w.bot.quiet = True
+    w.send(Letter("a"), asked=True)
+    w.flush()
+    assert w.chat[0].startswith("⏳") and w.store.quiet == [] and asyncio.run(w.noise.lately(7)).said == 0
+
+
 # ── the store refuses ──
+
+def test_refused_is_said_without_the_store_too():
+    w = World()
+    w.store.broken = True
+    for _ in range(2):
+        w.tg.answers = [Answer(Got.REFUSED)] * 3
+        w.send(Letter("🟠 первое"))
+    assert len(w.chat) == 1 and "«🟠 первое»" in w.chat[0]
+
+
+def test_what_the_memory_dropped_is_counted():
+    w = World(*[Got.LATER] * (delivery.OUTBOX_MAX + 2))
+    w.store.broken = True
+    for n in range(delivery.OUTBOX_MAX + 2):
+        w.send(Letter(str(n)))
+    w.store.broken = {"set"}
+    w.flush()
+    assert len(w.chat) == delivery.OUTBOX_MAX
+    w.store.broken = False
+    w.flush()
+    assert w.chat[-1] == delivery.OVERFLOW.format(n=2)
+
+
+def test_a_mark_the_store_refused_is_remembered():
+    w = World(Got.LATER, Got.MAYBE)
+    w.send(Letter("a"))
+    w.store.broken = {"outbox_mark"}
+    w.flush()
+    w.flush()
+    assert w.chat[1].startswith("⚠️ Если это сообщение уже было") and w.store.outbox == []
+
 
 def test_a_broken_store_does_not_stop_a_message():
     w = World()
@@ -277,6 +340,36 @@ def test_what_did_not_fit_is_said_with_a_number():
     digest = [x for x in w.chat if x.startswith("🌙")]
     assert "ещё 2 старых сообщения не сохранил" in digest[0] and "не сохранил" not in "".join(digest[1:])
     assert delivery.QUIET_DROPPED not in w.store.values
+
+
+def test_the_number_is_not_written_off_with_a_refused_page():
+    w = World()
+    night(w, Letter("a"), Letter("b"))
+    w.store.values[delivery.QUIET_DROPPED] = "2"
+    w.tg.answers = [Answer(Got.REFUSED)] * 2
+    w.flush()
+    assert len(w.chat) == 2 and w.store.values[delivery.QUIET_DROPPED] == "2"
+    night(w, Letter("c"))
+    w.flush()
+    assert "ещё 2 старых сообщения" in w.chat[-1] and delivery.QUIET_DROPPED not in w.store.values
+
+
+def test_a_page_with_a_kept_letter_is_kept():
+    w = World()
+    night(w, Letter("a"), Letter("b", keep=True))
+    w.tg.answers = [Answer(Got.MAYBE)]
+    w.flush()
+    assert [x.keep for x in w.store.outbox] == [True]
+
+
+def test_a_possible_repeat_says_so_in_the_digest():
+    w = World(Got.MAYBE)
+    w.send(Letter("🟠 a"))
+    w.bot.quiet = True
+    w.flush()
+    w.bot.quiet = False
+    w.flush()
+    assert "🟠 a (возможно, повтор)" in w.chat[-1]
 
 
 def test_surplus_order():
@@ -411,6 +504,16 @@ def test_the_end_is_written_into_the_message_about_the_beginning():
     edit = w.tg.chat[1]
     assert edit.edited == 1 and edit.text == "✅ x &lt; y\n\nБыло:\n🟠 <b>медленно</b>" and edit.html
     assert w.send(Letter("✅ ещё"), closes="s:1").state is State.SENT, "the end is written once"
+
+
+def test_a_late_beginning_does_not_take_the_place_of_a_newer_one():
+    w = World(Got.LATER)
+    w.send(Letter("🟠 старая", opens="k"))
+    w.time += timedelta(minutes=5)
+    new = w.send(Letter("🟠 новая", opens="k")).message_id
+    w.flush()
+    assert w.send(Letter("✅ прошло"), closes="k").state is State.WRITTEN
+    assert w.tg.chat[-1].edited == new and "🟠 новая" in w.chat[-1]
 
 
 @pytest.mark.parametrize("how", ["loud", "queued", "edit refused", "late"])
