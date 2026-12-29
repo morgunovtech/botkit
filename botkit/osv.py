@@ -12,13 +12,18 @@ URL = "https://api.osv.dev/v1/querybatch"
 INSTALLERS = {"pip", "setuptools", "wheel"}       # not what the bot runs on
 
 
+def canonical(name: str) -> str:
+    """PEP 503: «APScheduler», «python_dotenv» → «apscheduler», «python-dotenv»."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
 def installed_versions() -> dict[str, str]:
-    """Every installed distribution, name (as PEP 503 writes it) → version,
+    """Every installed distribution, canonical name → version,
     transitive ones too: the image holds exactly the hashed lock. A name found
     twice on sys.path keeps the first, the one `import` loads."""
     out: dict[str, str] = {}
     for dist in metadata.distributions():
-        name = re.sub(r"[-_.]+", "-", dist.metadata["Name"] or "").lower()
+        name = canonical(dist.metadata["Name"] or "")
         if name and name not in INSTALLERS:
             out.setdefault(name, dist.version)
     return dict(sorted(out.items()))
