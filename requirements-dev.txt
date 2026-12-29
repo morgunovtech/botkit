@@ -1,3 +1,5 @@
 ruff==0.17.8
 pytest==9.2.0
 build==1.6.1
+aiogram==3.34.0       # for the tests of botkit.tg alone: the package does not depend on it
+aiosqlite==0.22.1     # and of botkit.schema
