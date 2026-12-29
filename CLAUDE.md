@@ -14,10 +14,11 @@ No deploy. An annotated tag `vX.Y.Z` on `main` (`git tag -a`, never a lightweigh
 
 - Anyone can write the text these functions read (a log line, a PR title, a message): every pattern takes time linear in its length, and a test says so.
 - The `secrets` job of CI is `morgunovtech/ci/secrets`, pinned by commit — no copy of its steps here.
-- No dependencies and no Telegram library: the bots run on different ones (python-telegram-bot, aiogram). What needs Telegram stays in the bot until both are on one library.
-- A module moves here only when both bots have it and it is deleted from both in the PRs that take the release (no twins).
+- No dependencies. Only `botkit/tg.py` imports aiogram, and nothing in the package imports `botkit/tg.py`: the bot that uses it has aiogram in its own lock. Everything else must import in an empty venv (CI checks it).
+- `botkit.delivery` decides, the bot stores and dresses: a rule about when a message goes out is changed here, never in one bot. The keyboard column of a queue holds `Letter.pack()`: rows written by an older version are still read, and an older version reads the buttons of a newer one.
+- A module moves here only when both bots have it and it is deleted from both in the PRs that take the release (no twins). Delivery came first here and then to the bots, one after the other (2026-12-29).
 - Behaviour here is a contract for two bots: a change that alters what a function returns is a new minor version and is named in the release notes.
-- User-facing text is Russian in the bots' code; this package holds no translations, only the mechanism.
+- User-facing text is Russian in the bots' code; this package holds no translations, only the mechanism. A module that speaks lists its phrases in `PHRASES` (and `PLURALS`), and each bot's test checks that it translates them all.
 
 ## Outside the repo
 

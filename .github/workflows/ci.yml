@@ -50,4 +50,4 @@ jobs:
           python -m venv "$RUNNER_TEMP/wheel"
           "$RUNNER_TEMP/wheel/bin/pip" install --no-index dist/*.whl
           cd "$RUNNER_TEMP"
-          wheel/bin/python -c "import botkit, botkit.i18n, botkit.redact, botkit.loc, botkit.text, botkit.notify, botkit.deps, botkit.net; print(botkit.__version__, botkit.__file__)"
+          wheel/bin/python -c "import botkit, botkit.i18n, botkit.redact, botkit.loc, botkit.text, botkit.notify, botkit.deps, botkit.net, botkit.delivery, botkit.noise, botkit.schema, botkit.run, botkit.watchdog, botkit.osv, botkit.testing; print(botkit.__version__, botkit.__file__)"

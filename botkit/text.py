@@ -14,6 +14,7 @@ import re
 from botkit.i18n import t
 
 TG_MESSAGE_LIMIT = 4096
+TG_CAPTION_LIMIT = 1024      # under a picture
 SAFE_LIMIT = TG_MESSAGE_LIMIT - 100
 # What clip() writes after a cut; Russian, the key of the bot's translation.
 CLIPPED = "… (обрезано)"
@@ -44,6 +45,7 @@ _DOMAINISH = re.compile(r"[\w-]\.(?:[a-z]{2,}+|бг|бел|дети|ею|кат�
                         r"|укр|қаз)(?!\w)|www\.|https?://", re.IGNORECASE)
 _SCHEME = re.compile(r"http(?=s?://)", re.IGNORECASE)
 _TAG = re.compile(r"<(/?)([a-zA-Z][\w-]*+)[^>]*+>")
+_HREF = re.compile(r"""\bhref\s*=\s*(["'])(.*?)\1""", re.I | re.S)
 _HALF_ENTITY = re.compile(r"&#?\w*\Z")
 
 
@@ -88,6 +90,28 @@ def defang(text: object) -> str:
 def err_text(e: BaseException) -> str:
     """Never empty: TimeoutError() and friends stringify to ''."""
     return str(e) or type(e).__name__
+
+
+def plain(text: str, is_html: bool = True, links: bool = True) -> str:
+    """A Telegram HTML message as plain text: no tags, entities read back, and
+    the address of a link after its words («сайт (https://…)») unless links is
+    False or the words are the address. Not HTML — as it is."""
+    if not is_html:
+        return text
+    out, at, url, words = [], 0, "", 0
+    for m in _TAG.finditer(text, 0, text.rfind(">") + 1):
+        out.append(text[at:m.start()])
+        at = m.end()
+        if m.group(2).lower() != "a":
+            continue
+        if not m.group(1):
+            href = _HREF.search(m.group(0))
+            url, words = href.group(2) if href else "", len(out)
+        elif url:
+            if links and "".join(out[words:]) != url:
+                out.append(f" ({url})")
+            url = ""
+    return html.unescape("".join([*out, text[at:]]))
 
 
 def _whole(cut: str) -> str:

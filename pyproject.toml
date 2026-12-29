@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "morgunov-botkit"
 dynamic = ["version"]
-description = "What morgunov.tech's self-hosted Telegram bots share: interface language, secret masking in logs, safe text for Telegram HTML, notification priorities, Dependabot PR parsing, connections only to public addresses, a ceiling on lines of code"
+description = "What morgunov.tech's self-hosted Telegram bots share: interface language, secret masking in logs, safe text for Telegram HTML, notification priorities, message retries and quiet-hour digests, database migrations, Dependabot PR parsing, connections only to public addresses, a ceiling on lines of code"
 readme = "README.md"
 requires-python = ">=3.12.4"   # ipaddress before it calls 192.0.0.8 and 64:ff9b:1::/48 public (botkit.net)
 license = "MIT"
@@ -33,16 +33,17 @@ pythonpath = ["."]
 testpaths = ["tests"]
 
 # The kit keeps its own ceiling (python -m botkit.loc --check). It was raised
-# five times: in 0.2.0 for the code moved here out of both bots, in 0.3.0 for
+# six times: in 0.2.0 for the code moved here out of both bots, in 0.3.0 for
 # the fixes of the line-by-line review (more secrets masked, Cyrillic zones in
 # defang, clip and chunks that keep their limit and the HTML) and their tests,
 # in 0.3.1 for the tests alone: clip() reads the tags in linear time, and in
 # 0.4.0 for a query in HTML, a log line that does not format and a clip() that
-# keeps the longest cut, and in 0.5.0 for botkit.net, moved here out of both bots.
+# keeps the longest cut, in 0.5.0 for botkit.net, moved here out of both bots, and in 0.6.0 for the
+# delivery of messages, the migrations and the small pieces both bots had.
 [tool.loc.paths]
 code = ["botkit"]
 tests = ["tests"]
 
 [tool.loc.budget]
-code = 325
-tests = 329
+code = 1425
+tests = 1175

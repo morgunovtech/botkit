@@ -1,9 +1,23 @@
 """Someone else's text in a Telegram HTML message, and messages that fit."""
 
+import time
+
 import pytest
 
 from botkit import i18n
-from botkit.text import CLIPPED, SAFE_LIMIT, chunks, clean, clip, defang, err_text, esc, esc_attr, one_line
+from botkit.text import (
+    CLIPPED,
+    SAFE_LIMIT,
+    chunks,
+    clean,
+    clip,
+    defang,
+    err_text,
+    esc,
+    esc_attr,
+    one_line,
+    plain,
+)
 
 
 def test_clean_removes_what_redraws_a_line_and_keeps_the_text():
@@ -101,3 +115,20 @@ def test_clip_keeps_the_longest_cut_however_deep_the_tags():
     body = clip(text, 40_000).removesuffix("\n" + CLIPPED)
     assert len(body) > 39_900 and body.count("<b>") == body.count("</b>")
     assert clip("xx<i>" * 50, 120) == "xx<i>" * 11 + "xx" + "</i>" * 11 + "\n" + CLIPPED
+
+
+def test_plain():
+    assert plain("<b>a</b> &lt;b&gt; &amp;amp;") == "a <b> &amp;"
+    assert plain('<a href="https://x.y/?a=1&amp;b">тут</a>') == "тут (https://x.y/?a=1&b)"
+    assert plain('<a href="https://x.y">https://x.y</a>') == "https://x.y"
+    assert plain('<a href="https://x.y">тут</a>', links=False) == "тут"
+    assert plain("<a href='https://x.y'>тут</a>") == plain('<a href = "https://x.y">тут</a>') == "тут (https://x.y)"
+    assert plain("a < b <b>", False) == "a < b <b>" and plain("a < b") == "a < b"
+
+
+def test_plain_is_linear():
+    for hostile in ("<a" * 100_000, "<a>" * 100_000, '<a href="' * 100_000 + ">", "<" * 200_000, "&#" * 100_000,
+                    "<a " + "href='" * 100_001 + ">", "<a" + " href" * 100_000 + ">"):
+        started = time.perf_counter()
+        plain(hostile)
+        assert time.perf_counter() - started < 2
